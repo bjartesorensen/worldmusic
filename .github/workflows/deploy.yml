@@ -1,0 +1,42 @@
+name: Deploy to VPS
+
+# Copies site/ to the VPS over SSH, the same way the whatif project deploys.
+# Runs on every push to main, after each chart collection, and by hand.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/deploy.yml']
+  workflow_run:
+    workflows: ['Collect charts']
+    types: [completed]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Copy the site to the VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_PATH: ${{ secrets.VPS_PATH }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::warning::VPS_HOST, VPS_USER and VPS_SSH_KEY are not set for this repository - nothing deployed. See deploy/README.md."
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${VPS_PORT:-22}" "$VPS_HOST" >> ~/.ssh/known_hosts
+          DEST="${VPS_PATH:-worldmusic}"
+          SSH="ssh -i $HOME/.ssh/id_deploy -p ${VPS_PORT:-22}"
+          $SSH "$VPS_USER@$VPS_HOST" "mkdir -p '$DEST'"
+          rsync -az --delete -e "$SSH" site/ "$VPS_USER@$VPS_HOST:$DEST/"
