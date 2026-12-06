@@ -45,10 +45,10 @@ const norm = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g
 const charts = {}; // cc -> tracks[]
 // Countries with an Apple Music storefront. The feed answers 5xx for anything else, and is
 // flaky for the rest, so we use a fixed list and give failures a second pass at the end.
-const STOREFRONTS = `AE AG AI AM AO AR AT AU AZ BA BB BE BF BG BH BJ BM BO BR BS BT BW BY BZ CA CD CG CH CI CL CM CN CO CR
+const STOREFRONTS = `AE AG AI AL AM AO AR AT AU AZ BA BB BE BF BG BH BJ BM BO BR BS BT BW BY BZ CA CD CG CH CI CL CM CN CO CR
   CV CY CZ DE DK DM DO DZ EC EE EG ES FI FJ FM FR GA GB GD GE GH GM GR GT GW GY HK HN HR HU ID IE IL IN IQ IS IT JM JO JP
   KE KG KH KN KR KW KY KZ LA LB LC LK LR LT LU LV LY MA MD ME MG MK ML MM MN MO MR MS MT MU MV MW MX MY MZ NA NE NG NI NL
-  NO NP NZ OM PA PE PG PH PL PT PY QA RO RS RU RW SA SB SC SE SG SI SK SL SN SR SV SZ TC TD TH TJ TM TN TO TR TT TW TZ UA
+  NO NP NZ OM PA PE PG PH PK PL PT PY QA RO RS RU RW SA SB SC SE SG SI SK SL SN SR ST SV SZ TC TD TH TJ TM TN TO TR TT TW TZ UA
   UG US UY UZ VC VE VG VN VU XK YE ZA ZM ZW`.split(/\s+/).filter((cc) => countries[cc]);
 async function fetchChart(cc) {
   const res = await fetchRetry(`https://rss.marketingtools.apple.com/api/v2/${cc.toLowerCase()}/music/most-played/100/songs.json`, { tries: 1, timeout: 12000 });
@@ -74,6 +74,24 @@ for (let pass = 1; pass <= 6 && todo.length; pass++) {
   todo = failed;
   if (todo.length) await sleep(5000);
 }
+// ---------------------------------------------------------------- countries Apple does not cover
+// YouTube's weekly country charts, as republished by kworb.net: top 20, usually a few weeks old.
+const chartMeta = {}; // cc -> { source, date } when not from Apple
+const YT_ONLY = ['BD', 'BN', 'ET', 'PR', 'RE'];
+for (const cc of (only ? YT_ONLY.filter((c) => only.includes(c)) : YT_ONLY)) {
+  if (charts[cc] || !countries[cc]) continue;
+  try {
+    const res = await fetchRetry(`https://kworb.net/youtube/insights/${cc.toLowerCase()}.html`, { tries: 2, timeout: 20000 });
+    if (!res.ok) continue;
+    const html = await res.text();
+    const rows = [...html.matchAll(/<td class="text mp"><div>([\s\S]*?)<\/div><\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').trim());
+    const tracks = rows.map((r) => { const i = r.indexOf(' - '); return i < 0 ? null : { artist: r.slice(0, i), title: r.slice(i + 3) }; }).filter(Boolean)
+      .map((t) => ({ id: null, title: t.title, artist: t.artist, artistId: null, genre: null, genres: [], released: null, art: null, url: null, preview: null, _artistSlug: null }));
+    if (!tracks.length) continue;
+    charts[cc] = tracks;
+    chartMeta[cc] = { source: `YouTube weekly chart (via kworb.net) – top ${tracks.length}`, date: html.match(/Week ending (\d{4})\/(\d\d)\/(\d\d)/)?.slice(1).join('-') || today };
+  } catch (e) { console.warn(`  ${cc} (YouTube): ${e.message}`); }
+}
 const got = Object.keys(charts).sort();
 console.log(`  got ${got.length} country charts`);
 if (!got.length) { console.error('No charts fetched; leaving existing data untouched.'); process.exit(1); }
@@ -90,6 +108,7 @@ for (const cc of got) {
   }
   const fresh = [];
   for (const t of charts[cc]) {
+    if (!t.id) continue; // not from Apple: nothing to look up
     const k = known.get(t.id);
     if (k) { t.preview = k.preview; t.genre = k.genre || t.genre; } else fresh.push(t);
   }
@@ -126,7 +145,7 @@ function writeCharts() {
       return applyDeezer(applyYouTube(t, youtube), deezer);
     });
     for (const t of tracks) { const k = norm(t.artist) + '|' + norm(t.title); if (!lookup.has(k)) lookup.set(k, t); lookup.set(cc + ':' + k, t); }
-    writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: today, source: 'Apple Music – most played', tracks });
+    writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: chartMeta[cc]?.date || today, source: chartMeta[cc]?.source || 'Apple Music – most played', tracks });
   }
 }
 writeCharts();
