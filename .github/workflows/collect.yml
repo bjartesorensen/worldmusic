@@ -43,6 +43,9 @@ jobs:
       - name: Find Deezer tracks for new songs
         run: node scripts/deezer.mjs
         continue-on-error: true
+      - name: Mark songs by known AI artists
+        run: node scripts/ai.mjs
+        continue-on-error: true
       - name: Rebuild region and global charts
         run: node scripts/regions.mjs
       - name: Commit new data

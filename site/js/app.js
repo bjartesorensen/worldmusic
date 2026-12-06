@@ -388,6 +388,7 @@
     }
     if (text && !`${t.title} ${t.artist}`.toLowerCase().includes(text)) return false;
     if ($('f-new').checked && !(t.released && t.released >= newSince())) return false;
+    if ($('f-ai').checked && t.ai) return false;
     return true;
   }
   /** "New" = released in the 52 weeks before the chart's own date, so it also works when rewinding. */
@@ -397,6 +398,8 @@
     return d.toISOString().slice(0, 10);
   }
   for (const id of ['f-genre', 'f-lang', 'f-origin', 'f-new']) $(id).onchange = render;
+  $('f-ai').checked = store.get('wm.hideAI') === '1';
+  $('f-ai').onchange = () => { store.set('wm.hideAI', $('f-ai').checked ? '1' : '0'); render(); };
   $('f-text').oninput = render;
 
   function render() {
@@ -412,9 +415,11 @@
     }
     const filtering = visible.length !== tracks.length;
     const unknown = tracks.filter((t) => !t.origin && !looksLocal(t)).length;
+    const aiHidden = $('f-ai').checked ? tracks.filter((t) => t.ai).length : 0;
     $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
-      + ($('f-lang').value ? ' · language is an estimate' : '');
+      + ($('f-lang').value ? ' · language is an estimate' : '')
+      + (aiHidden ? ` · ${aiHidden} AI ${aiHidden === 1 ? 'song' : 'songs'} hidden` : '');
     const fullSongs = visible.filter(full), name = SERVICES[service].name;
     const n = `${fullSongs.length} full ${fullSongs.length === 1 ? 'song' : 'songs'}`;
     $('play-all').textContent = !fullSongs.length ? '▶ Play all previews' : ytMode() ? `▶ Play all – ${n} via ${name}` : `▶ Play in the ${name} player – ${n}`;
@@ -425,7 +430,7 @@
     $('yt-queue').textContent = fullSongs.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
     if (!visible.length) { list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs match these filters.' })); return; }
     list.replaceChildren(...visible.map((t) => {
-      const tags = [...new Set([t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang), t.in && `charting in ${t.in} ${t.in === 1 ? 'country' : 'countries'}`].filter(Boolean))].join(' · ');
+      const tags = [...new Set([t.ai && '🤖 AI-generated', t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang), t.in && `charting in ${t.in} ${t.in === 1 ? 'country' : 'countries'}`].filter(Boolean))].join(' · ');
       const art = h('button', { className: 'art', disabled: !playable(t), title: full(t) ? `Play the full song (${SERVICES[service].name})` : t.preview ? 'Play 30-second preview' : 'Nothing to play for this song', onclick: () => toggle(t) },
         h('span', { textContent: isPlaying(t) ? '❚❚' : '▶' }));
       if (t.art) art.style.backgroundImage = `url("${t.art}")`;

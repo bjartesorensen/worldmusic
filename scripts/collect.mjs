@@ -18,6 +18,7 @@ import { fetchRetry, getJSON, pacer, pool, sleep } from './lib.mjs';
 import { guessLanguage } from './language.mjs';
 import { applyYouTube, loadYouTubeCache } from './youtube.mjs';
 import { applyDeezer, loadDeezerCache } from './deezer.mjs';
+import { applyAI, loadAI } from './ai.mjs';
 import { buildRegions, indexRegions } from './regions.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -136,13 +137,14 @@ console.log(`iTunes lookups: ${lookups}`);
 // Called twice: once as soon as the charts are in (so a slow MusicBrainz never holds
 // the data back), and again at the end with whatever artist origins were learned.
 let lookup = new Map(); // "artist|title" -> track, for matching city charts
+const aiList = loadAI();
 function writeCharts() {
   lookup = new Map();
   for (const cc of got) {
     const tracks = charts[cc].map(({ _artistSlug, ...t }) => {
       t.origin = artists[t.artistId]?.c || null;
       Object.assign(t, guessLanguage(t, cc, countries));
-      return applyDeezer(applyYouTube(t, youtube), deezer);
+      return applyAI(applyDeezer(applyYouTube(t, youtube), deezer), aiList, artists);
     });
     for (const t of tracks) { const k = norm(t.artist) + '|' + norm(t.title); if (!lookup.has(k)) lookup.set(k, t); lookup.set(cc + ':' + k, t); }
     writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: chartMeta[cc]?.date || today, source: chartMeta[cc]?.source || 'Apple Music – most played', tracks });

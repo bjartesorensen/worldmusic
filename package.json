@@ -9,6 +9,7 @@
     "youtube": "node scripts/youtube.mjs",
     "origins": "node scripts/origins.mjs",
     "deezer": "node scripts/deezer.mjs",
+    "ai": "node scripts/ai.mjs",
     "regions": "node scripts/regions.mjs",
     "build:static": "node scripts/build-static.mjs",
     "serve": "python3 -m http.server 8080 --directory site"
