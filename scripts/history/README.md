@@ -15,7 +15,7 @@ first one in this table wins.
 | Oricon Singles Chart | JP | 1968 → 2008 | `histdata/oricon.csv` | `https://raw.githubusercontent.com/sichengchen/oricon/main/public/data/oricon_singles.csv` |
 | Billboard Japan / Canada / Germany / France | JP, CA, DE, FR | 2007 → | `gh/billibdata/` | `https://github.com/adjorno/billibdata` |
 | YouTube Charts weekly top 100 | 43 countries | 2018-05 → 2026-10 | `zen/` | Zenodo record 23645386 (Artıktay 2026, CC BY 4.0): `youtube_top100_positions_YYYY.csv.gz`, `spotify_top200_positions_YYYY.csv.gz`, `song_home.csv.gz` |
-| Number-one singles | 35 countries | 1940 → 2017 | `no1/out/CC.json` | English Wikipedia's yearly "List of number-one hits/singles" pages, parsed to `{ country, chart, entries: [{ date, weeks, title, artist }] }` (CC BY-SA) |
+| Number-one singles | 40 countries | 1940 → 2017 | `no1/out/CC.json` | English Wikipedia's yearly "List of number-one hits/singles" pages, parsed to `{ country, chart, entries: [{ date, weeks, title, artist }] }` (CC BY-SA) |
 | Spotify daily top 200 | 68 countries | 2017-01 → 2022-03 | `mgd/` | Zenodo record 8086643 (MGD+, CC BY 4.0): `charts/regional/*.csv` from `MGDplus.zip` |
 
 ```bash
