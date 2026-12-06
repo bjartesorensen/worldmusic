@@ -342,7 +342,8 @@
     const src = hist.sources[m.s];
     return {
       date: m.d,
-      source: src ? `${src.name} · month built from ${m.n} ${src.every} ${m.n === 1 ? 'chart' : 'charts'}` : `Combined from ${m.n} country charts`,
+      source: m.s === 'no1' ? `Number ones only · ${hist.no1?.[doc.country] || 'national singles chart'}`
+        : src ? `${src.name} · month built from ${m.n} ${src.every} ${m.n === 1 ? 'chart' : 'charts'}` : `Combined from ${m.n} country charts`,
       tracks: m.r.map((i, k) => {
         const [title, artist, yt, sp, origin, lang, fromOrigin, released] = doc.songs[i];
         return { title, artist, yt: yt || null, sp: sp || null, origin: origin || null, lang: lang || null, langSrc: lang ? (fromOrigin ? 'origin' : 'script') : null,
@@ -419,7 +420,7 @@
     const filtering = visible.length !== tracks.length;
     const unknown = tracks.filter((t) => !t.origin && !looksLocal(t)).length;
     const aiHidden = $('f-ai').checked ? tracks.filter((t) => t.ai).length : 0;
-    $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
+    $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : panelInfo.source.startsWith('Number ones') ? `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '')
       + (aiHidden ? ` · ${aiHidden} AI ${aiHidden === 1 ? 'song' : 'songs'} hidden` : '');

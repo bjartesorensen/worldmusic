@@ -139,16 +139,18 @@ async function importOricon() {
 }
 // Wikipedia's lists of number-one singles: one song per week, so a month is a handful of songs.
 // Entries are either one per week or one per run at the top ("weeks" given, or until the next entry).
+const no1Charts = {}; // cc -> name of the national chart the number ones come from
 function importNumberOnes() {
   const dir = SRC + 'no1/out/';
   if (!existsSync(dir)) return 0;
   const day = 864e5, iso = (ms) => new Date(ms).toISOString().slice(0, 10);
   let n = 0;
   for (const f of readdirSync(dir).filter((x) => /^[A-Z]{2}\.json$/.test(x))) {
-    const { country, entries } = readJSON(dir + f);
+    const { country, chart, entries } = readJSON(dir + f);
+    no1Charts[country] = chart;
     entries.forEach((e, i) => {
       const start = Date.parse(e.date + 'T00:00:00Z'), next = entries[i + 1] ? Date.parse(entries[i + 1].date + 'T00:00:00Z') : start + 7 * day;
-      if (!(start > 0) || !e.title || !e.artist) return;
+      if (Number.isNaN(start) || !e.title || !e.artist) return;
       const end = e.weeks ? start + e.weeks * 7 * day : Math.min(next, start + 10 * 7 * day); // an unexplained gap is not filled
       for (let t = start; t < Math.max(end, start + day); t += 7 * day) add(country, 'no1', iso(t), 1, e.title, e.artist);
     });
@@ -274,11 +276,12 @@ async function main() {
   }
 
   rmSync(OUT, { recursive: true, force: true });
-  const index = { sources: SOURCES, charts: {}, regions: {} };
+  const index = { sources: SOURCES, no1: {}, charts: {}, regions: {} };
   let files = 0;
   for (const cc of Object.keys(chosen).sort()) {
     files += yearFiles(`${OUT}charts/${cc}`, chosen[cc], { country: cc });
     index.charts[cc] = ranges(Object.keys(chosen[cc]).sort());
+    if (Object.values(chosen[cc]).some((c) => c.src === 'no1')) index.no1[cc] = no1Charts[cc];
   }
 
   // Region charts: the same scoring as scripts/regions.mjs, for every month with at least two countries.
