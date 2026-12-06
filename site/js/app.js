@@ -266,7 +266,7 @@
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '');
     const full = visible.filter(useYT);
-    $('play-all').textContent = ytMode() && full.length ? `▶ Play all – ${full.length} full songs via YouTube` : '▶ Play all previews';
+    $('play-all').textContent = ytMode() && full.length ? `▶ Play all – ${full.length} full ${full.length === 1 ? 'song' : 'songs'} via YouTube` : '▶ Play all previews';
     $('yt-queue').hidden = !(ytMode() && full.length);
     $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + full.slice(0, 50).map((t) => t.yt).join(',');
     $('yt-queue').textContent = full.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
@@ -336,6 +336,7 @@
     syncPlayer();
   }
   function next() {
+    if (shuffle) return shuffleNext();
     const i = visible.findIndex((t) => sameTrack(t, current));
     const n = visible.slice(i + 1).find(playable);
     if (n) play(n); else { ytPlaying = false; syncPlayer(); }
@@ -347,6 +348,29 @@
   }
   audio.onplay = audio.onpause = () => { if (engine === 'audio') syncPlayer(); };
   audio.onended = () => { if (engine === 'audio') next(); };
+  $('p-next').onclick = next;
+
+  // Random mode: a random song from a random country, then another, until switched off.
+  // It respects the filters, so e.g. "new music only" + "only from this country" tours new local music.
+  let shuffle = false;
+  function setShuffle(on) {
+    shuffle = on;
+    $('shuffle').classList.toggle('active', on);
+    $('shuffle').title = on ? 'Random mode is on – click to stop hopping between countries' : 'Play a random song from a random country, and keep going';
+  }
+  async function shuffleNext(tries = 0) {
+    if (!shuffle) return;
+    const pool = Object.keys(index.countries).filter((cc) => countries[cc] && hasData(cc) && cc !== state.cc);
+    if (!pool.length) return setShuffle(false);
+    await go({ cc: pool[Math.floor(Math.random() * pool.length)], city: null });
+    if (!shuffle) return;
+    const options = visible.filter(playable);
+    if (!options.length) return tries < 15 ? shuffleNext(tries + 1) : setShuffle(false);
+    play(options[Math.floor(Math.random() * options.length)]);
+    document.querySelector('.track.playing')?.scrollIntoView({ block: 'center' });
+  }
+  $('shuffle').onclick = () => { setShuffle(!shuffle); if (shuffle) shuffleNext(); };
+  setShuffle(false);
   $('play-all').onclick = () => { const first = visible.find(playable); if (first) play(first); };
   $('p-toggle').onclick = () => current && toggle(current);
   $('p-open').onclick = needService;

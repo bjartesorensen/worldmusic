@@ -17,6 +17,7 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
   Deezer, Tidal, Amazon Music, SoundCloud); "Open" sends a song there. With YouTube Music or YouTube
   selected, ▶ and "Play all" play whole songs on the page through an embedded YouTube player, top to
   bottom, skipping videos that may not be embedded. With other services ▶ plays a free 30-second preview.
+- **Random** – the 🎲 button plays a random song from a random country and keeps hopping, respecting the filters.
 - **Rewind** – step back by month or year through the saved snapshots. History starts when
   collection started (December 2026); none of the free sources publish past charts.
 

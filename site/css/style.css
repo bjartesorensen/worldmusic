@@ -47,6 +47,8 @@ button { cursor: pointer; }
 .time .now { margin-left: 6px; }
 .time.past #t-label { color: var(--accent); }
 .service { white-space: nowrap; }
+#shuffle.active { background: var(--accent); border-color: var(--accent); color: #1a1300; font-weight: 600; }
+#p-next { background: none; border: 1px solid var(--line); border-radius: 50%; width: 32px; height: 32px; flex: none; padding: 0; }
 
 main { position: fixed; inset: var(--bar-h) 0 0 0; }
 #map { position: absolute; inset: 0; }
@@ -89,7 +91,7 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 .places button.active { background: var(--accent); border-color: var(--accent); color: #1a1300; font-weight: 600; }
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 14px 8px; }
 .check { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; cursor: pointer; }
-.check input { accent-color: var(--accent); margin: 0; }
+.filters .check input { accent-color: var(--accent); margin: 0; width: auto; flex: none; padding: 0; }
 .actions { display: flex; align-items: center; gap: 12px; padding: 0 14px 8px; flex-wrap: wrap; }
 .actions[hidden], #yt-wrap[hidden] { display: none; }
 .actions button { background: var(--accent); color: #1a1300; border: 0; border-radius: 16px; padding: 5px 14px; font-weight: 600; }
@@ -149,6 +151,8 @@ dialog p { color: var(--muted); margin: 0 0 14px; }
   #t-label { min-width: 66px; font-size: 13px; white-space: nowrap; }
   .time button { padding: 5px 7px; min-width: 28px; }
   .time:not(.past) .now { display: none; }
-  #service-name { display: none; }
+  #service-name, #shuffle span { display: none; }
+  .service { padding: 5px 7px; }
+  .time { gap: 1px; }
   #panel { top: auto; height: 62%; width: 100%; border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; }
 }
