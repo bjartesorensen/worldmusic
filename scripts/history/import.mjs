@@ -29,8 +29,9 @@ export const SOURCES = {
   sp: { name: 'Spotify top 200', every: 'daily' },
   bbde: { name: 'Billboard Germany Songs (top 10)', every: 'weekly' },
   bbfr: { name: 'Billboard France Digital Song Sales (top 10)', every: 'weekly' },
+  no1: { name: 'Number-one singles', every: 'weekly' },
 };
-const PRIORITY = ['bb', 'occ', 'oricon', 'bbjp', 'bbca', 'yt', 'sp', 'bbde', 'bbfr'];
+const PRIORITY = ['bb', 'occ', 'oricon', 'bbjp', 'bbca', 'yt', 'sp', 'bbde', 'bbfr', 'no1'];
 
 // ---------------------------------------------------------------- helpers
 const clean = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -136,6 +137,25 @@ function importBillboardFolder(folder, cc, src) {
 async function importOricon() {
   for await (const r of rows(SRC + 'histdata/oricon.csv')) add('JP', 'oricon', r.chart_date, +r.rank, r.title, r.artist);
 }
+// Wikipedia's lists of number-one singles: one song per week, so a month is a handful of songs.
+// Entries are either one per week or one per run at the top ("weeks" given, or until the next entry).
+function importNumberOnes() {
+  const dir = SRC + 'no1/out/';
+  if (!existsSync(dir)) return 0;
+  const day = 864e5, iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  let n = 0;
+  for (const f of readdirSync(dir).filter((x) => /^[A-Z]{2}\.json$/.test(x))) {
+    const { country, entries } = readJSON(dir + f);
+    entries.forEach((e, i) => {
+      const start = Date.parse(e.date + 'T00:00:00Z'), next = entries[i + 1] ? Date.parse(entries[i + 1].date + 'T00:00:00Z') : start + 7 * day;
+      if (!(start > 0) || !e.title || !e.artist) return;
+      const end = e.weeks ? start + e.weeks * 7 * day : Math.min(next, start + 10 * 7 * day); // an unexplained gap is not filled
+      for (let t = start; t < Math.max(end, start + day); t += 7 * day) add(country, 'no1', iso(t), 1, e.title, e.artist);
+    });
+    n++;
+  }
+  return n;
+}
 // The spreadsheet lacks each week's number one. It is recovered from the following week
 // ("last week: 1"); the few Christmas weeks where that fails are listed by hand.
 const UK_NO1 = {
@@ -178,6 +198,8 @@ function loadHomes() {
     }
     const cache = root + 'cache/artists.json';
     if (existsSync(cache)) for (const a of Object.values(readJSON(cache))) if (a.c && a.n) vote(artists, artistKey(a.n), a.c);
+    const looked = root + 'cache/artists-history.json'; // answers from scripts/history/origins.mjs
+    if (existsSync(looked)) for (const [k, cc] of Object.entries(readJSON(looked))) if (cc && !artists.has(k)) vote(artists, k, cc);
     return { artists, songs };
   })();
 }
@@ -223,6 +245,7 @@ async function main() {
   importBillboardFolder('germany-songs', 'DE', 'bbde');
   importBillboardFolder('france-digital-song-sales', 'FR', 'bbfr');
   console.log('  Billboard Japan, Canada, Germany, France');
+  console.log(`  Number-one lists for ${importNumberOnes()} countries`);
   await importYouTube();
   await importSpotifyIds();
   await importSpotifyDaily();

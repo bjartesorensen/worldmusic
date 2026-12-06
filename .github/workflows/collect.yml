@@ -16,7 +16,7 @@ concurrency: collect
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +40,11 @@ jobs:
         continue-on-error: true
         env:
           YT_BUDGET: 6000
+      - name: Find where artists in the old charts are from
+        run: node scripts/history/origins.mjs
+        continue-on-error: true
+        env:
+          MB_BUDGET: 1500
       - name: Find Deezer tracks for new songs
         run: node scripts/deezer.mjs
         continue-on-error: true
