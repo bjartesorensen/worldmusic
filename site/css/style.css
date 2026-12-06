@@ -1,7 +1,7 @@
 :root {
   --bg: #0d1420;
   --sea: #0d1420;
-  --land: #1c2738;
+  --land: #223047;
   --land-data: #2c6e8f;
   --land-hover: #48a3c9;
   --land-active: #f2b84b;
@@ -52,13 +52,15 @@ button { cursor: pointer; }
 
 main { position: fixed; inset: var(--bar-h) 0 0 0; }
 #map { position: absolute; inset: 0; }
-#map svg { width: 100%; height: 100%; display: block; background: var(--sea); cursor: grab; }
+#map svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.sphere { fill: #101b2c; stroke: #2a3b55; stroke-width: 1; }
+.graticule { fill: none; stroke: #1b2a40; stroke-width: .5; pointer-events: none; }
 #map svg:active { cursor: grabbing; }
-.country { fill: var(--land); stroke: var(--bg); stroke-width: .5; vector-effect: non-scaling-stroke; }
+.country { fill: var(--land); stroke: var(--bg); stroke-width: .5; }
 .country.has-data { fill: var(--land-data); cursor: pointer; }
 .country.has-data:hover { fill: var(--land-hover); }
-.country.active { fill: var(--land-active); }
-.city { fill: #fff; stroke: var(--bg); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.country.active, .country.active:hover { fill: var(--land-active); }
+.city { fill: #fff; stroke: var(--bg); stroke-width: 1.5; cursor: pointer; }
 .city:hover, .city.active { fill: #ff6b5e; }
 
 #tooltip {

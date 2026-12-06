@@ -7,7 +7,7 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 
 ## What it does
 
-- **Map** – every country with a chart is highlighted; click it (or use the search box).
+- **Globe** – drag to turn, scroll or pinch to zoom; every country with a chart is highlighted; click it (or use the search box).
 - **Top 100 per country** – from Apple Music's public "most played" feed.
 - **Cities** – where Shazam publishes a city chart (175 cities, e.g. Mumbai / Delhi / Bengaluru
   for India), dots appear on the map and you can click into the city's top 50.

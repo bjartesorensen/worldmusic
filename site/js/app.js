@@ -35,10 +35,10 @@
   const LOCAL_EXTRA = { IN: ['pan', 'tel', 'mal', 'kan', 'ben', 'mar', 'guj', 'bho', 'urd'], PK: ['pan'], HK: ['yue'], NO: ['nor'] };
 
   // ------------------------------------------------------------------ data
-  let meta, locations, index, world;
+  let meta, locations, index, world, worldLo;
   try {
-    [meta, locations, index, world] = await Promise.all([
-      getJSON('data/countries.json'), getJSON('data/locations.json'), getJSON('data/index.json'), getJSON('vendor/countries-50m.json'),
+    [meta, locations, index, world, worldLo] = await Promise.all([
+      getJSON('data/countries.json'), getJSON('data/locations.json'), getJSON('data/index.json'), getJSON('vendor/countries-50m.json'), getJSON('vendor/countries-110m.json'),
     ]);
   } catch (e) {
     $('hint').textContent = 'Could not load chart data. Has the collector run yet?';
@@ -55,23 +55,56 @@
   let tracks = [];   // chart currently shown
   let visible = [];  // after filters
 
-  // ------------------------------------------------------------------ map
+  // ------------------------------------------------------------------ globe
+  // An orthographic globe: drag to turn it, wheel or pinch to zoom. While it is moving we draw
+  // a coarser outline of each country and switch back to the detailed one when it comes to rest.
   const svg = d3.select('#map').append('svg');
-  const g = svg.append('g');
-  const projection = d3.geoNaturalEarth1();
+  const projection = d3.geoOrthographic().clipAngle(90).precision(0.3);
   const path = d3.geoPath(projection);
   const features = topojson.feature(world, world.objects.countries).features;
-  for (const f of features) f.cc = byN3[f.id] || null;
+  const coarse = new Map(topojson.feature(worldLo, worldLo.objects.countries).features.map((f) => [f.id, f]));
+  for (const f of features) { f.cc = byN3[f.id] || null; f.lo = coarse.get(f.id) || null; }
   const featureOf = Object.fromEntries(features.filter((f) => f.cc).map((f) => [f.cc, f]));
-  const land = g.append('g').selectAll('path').data(features).join('path').attr('class', 'country');
-  const cityLayer = g.append('g');
-  let k = 1;
-  const zoom = d3.zoom().scaleExtent([1, 60]).on('zoom', (e) => {
-    g.attr('transform', e.transform);
-    k = e.transform.k;
-    cityLayer.selectAll('circle').attr('r', 5 / k);
+  const sphere = svg.append('path').attr('class', 'sphere');
+  const graticule = svg.append('path').attr('class', 'graticule').datum(d3.geoGraticule10());
+  const land = svg.append('g').selectAll('path').data(features).join('path').attr('class', 'country');
+  const cityLayer = svg.append('g');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const view = { rot: [-12, -22], k: 1, cx: 0, cy: 0, base: 100 }; // rot = [-longitude, -latitude] facing us
+  let moving = false, settle = null, lastTouch = 0, tweening = false;
+  function draw() {
+    projection.rotate(view.rot).scale(view.base * view.k).translate([view.cx, view.cy]);
+    sphere.attr('d', path({ type: 'Sphere' }));
+    graticule.attr('d', path);
+    land.attr('d', (f) => path(moving ? f.lo : f));
+    const facing = [-view.rot[0], -view.rot[1]];
+    cityLayer.selectAll('circle').each(function (c) {
+      const [x, y] = projection(c.ll);
+      d3.select(this).attr('cx', x).attr('cy', y).style('display', d3.geoDistance(c.ll, facing) < Math.PI / 2 ? null : 'none');
+    });
+  }
+  function motion() {
+    moving = true; draw();
+    clearTimeout(settle);
+    settle = setTimeout(() => { moving = false; draw(); }, 200);
+  }
+  // d3.zoom is used only to read the gestures: a change of scale zooms, anything else turns the globe.
+  let prevT = d3.zoomIdentity;
+  const zoom = d3.zoom().scaleExtent([1, 40]).on('zoom', (e) => {
+    const t = e.transform;
+    if (e.sourceEvent) {
+      lastTouch = Date.now();
+      if (t.k !== prevT.k) view.k = t.k;
+      else {
+        const deg = 180 / Math.PI / (view.base * view.k);
+        view.rot = [view.rot[0] + (t.x - prevT.x) * deg, clamp(view.rot[1] - (t.y - prevT.y) * deg, -90, 90)];
+      }
+      motion();
+    }
+    prevT = t;
   });
   svg.call(zoom).on('dblclick.zoom', null);
+  const syncZoom = () => { prevT = d3.zoomIdentity.translate(prevT.x, prevT.y).scale(view.k); svg.property('__zoom', prevT); };
 
   const tooltip = $('tooltip');
   const tip = (e, text) => {
@@ -89,47 +122,64 @@
   const isWide = () => innerWidth > 760;
   function size() {
     const { width, height } = $('map').getBoundingClientRect();
-    projection.fitExtent([[10, 10], [width - 10, height - 10]], { type: 'Sphere' });
-    land.attr('d', path);
-    drawCities();
+    view.base = Math.max(60, Math.min(width, height) / 2 - 16);
     focus(false);
     if (months.length) renderTime();
   }
-  /** Zoom to the selected country (its largest landmass), leaving room for the panel. */
+  /** Turn the globe to the selected country (its largest landmass) and zoom in, leaving room for the panel. */
   function focus(animate = true) {
     const { width, height } = $('map').getBoundingClientRect();
-    const sel = animate ? svg.transition().duration(650) : svg;
-    const f = state.cc && featureOf[state.cc];
-    if (!state.cc) return sel.call(zoom.transform, d3.zoomIdentity);
-    const padR = isWide() ? 440 : 0, padB = isWide() ? 0 : height * 0.62;
+    const padR = state.cc && isWide() ? 440 : 0, padB = state.cc && !isWide() ? height * 0.62 : 0;
     const w = width - padR, hgt = height - padB;
-    let x, y, scale;
-    if (f) {
-      let geo = f.geometry;
-      if (geo.type === 'MultiPolygon') {
-        const parts = geo.coordinates.map((c) => ({ type: 'Polygon', coordinates: c }));
-        geo = parts.reduce((a, b) => (d3.geoArea(b) > d3.geoArea(a) ? b : a));
+    const to = { rot: view.rot.slice(), k: state.cc ? view.k : 1, cx: w / 2, cy: hgt / 2 };
+    if (state.cc) {
+      const f = featureOf[state.cc];
+      let centre = countries[state.cc].ll, extent = 1.5; // countries too small to be drawn: use their coordinates
+      if (f) {
+        let geo = f.geometry;
+        if (geo.type === 'MultiPolygon') geo = geo.coordinates.map((c) => ({ type: 'Polygon', coordinates: c })).reduce((a, b) => (d3.geoArea(b) > d3.geoArea(a) ? b : a));
+        centre = d3.geoCentroid(geo);
+        const [[west, south], [east, north]] = d3.geoBounds(geo);
+        extent = Math.max(((east - west + 360) % 360) * Math.cos((centre[1] * Math.PI) / 180), north - south, 0.5);
       }
-      const [[x0, y0], [x1, y1]] = path.bounds(geo);
-      x = (x0 + x1) / 2; y = (y0 + y1) / 2;
-      scale = Math.min(40, 0.75 / Math.max((x1 - x0) / w, (y1 - y0) / hgt));
-    } else { // too small to be drawn on the map
-      [x, y] = projection(countries[state.cc].ll); scale = 25;
+      to.rot = [-centre[0], -centre[1]];
+      to.k = clamp((0.6 * Math.min(w, hgt)) / (((extent * Math.PI) / 180) * view.base), Math.min(w, hgt) / (2.2 * view.base), 40);
     }
-    sel.call(zoom.transform, d3.zoomIdentity.translate(w / 2, hgt / 2).scale(scale).translate(-x, -y));
+    const from = { rot: view.rot.slice(), k: view.k, cx: view.cx, cy: view.cy };
+    const dLon = ((to.rot[0] - from.rot[0] + 540) % 360) - 180; // turn the short way round
+    const apply = (t) => {
+      view.rot = [from.rot[0] + dLon * t, from.rot[1] + (to.rot[1] - from.rot[1]) * t];
+      view.k = from.k * Math.pow(to.k / from.k, t);
+      view.cx = from.cx + (to.cx - from.cx) * t; view.cy = from.cy + (to.cy - from.cy) * t;
+    };
+    if (!animate) { apply(1); syncZoom(); moving = false; return draw(); }
+    tweening = true;
+    const ease = d3.easeCubicInOut, timer = d3.timer((ms) => {
+      const t = Math.min(1, ms / 850);
+      apply(ease(t)); moving = t < 1; draw();
+      if (t === 1) { timer.stop(); tweening = false; syncZoom(); lastTouch = Date.now(); }
+    });
   }
   function drawCities() {
     const list = state.cc ? cityList(state.cc).filter((c) => c.ll) : [];
     cityLayer.selectAll('circle').data(list, (c) => c.slug).join('circle')
-      .attr('class', (c) => 'city' + (c.slug === state.city ? ' active' : ''))
-      .attr('cx', (c) => projection(c.ll)[0]).attr('cy', (c) => projection(c.ll)[1]).attr('r', 5 / k)
+      .attr('class', (c) => 'city' + (c.slug === state.city ? ' active' : '')).attr('r', 5)
       .on('mousemove', (e, c) => tip(e, `${c.name} – city top 50`))
       .on('mouseleave', (e) => tip(e, null))
       .on('click', (e, c) => go({ city: c.slug }));
+    draw();
   }
   function paintMap() {
     land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('active', (f) => f.cc && f.cc === state.cc);
     drawCities();
+  }
+  // With nothing selected and nobody touching it, the globe turns slowly.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    d3.timer(() => {
+      if (state.cc || tweening || document.hidden || Date.now() - lastTouch < 4000) return;
+      view.rot = [view.rot[0] + 0.06, view.rot[1]];
+      moving = true; draw();
+    });
   }
 
   // ------------------------------------------------------------------ navigation

@@ -54,5 +54,6 @@ for (const [from, to] of [
   ['d3/dist/d3.min.js', 'd3.min.js'],
   ['topojson-client/dist/topojson-client.min.js', 'topojson-client.min.js'],
   ['world-atlas/countries-50m.json', 'countries-50m.json'],
+  ['world-atlas/countries-110m.json', 'countries-110m.json'],
 ]) copyFileSync(root + 'node_modules/' + from, root + 'site/vendor/' + to);
 console.log('vendor files copied');
