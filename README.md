@@ -48,6 +48,7 @@ site/                 the website – static files, no build step
     charts/CC/YYYY-MM.json
     cities/CC/city/YYYY-MM.json
 scripts/collect.mjs   fetches the charts (run weekly by GitHub Actions)
+scripts/origins.mjs   finds each artist's home country (MusicBrainz, cached in cache/artists.json)
 scripts/youtube.mjs   finds each song's YouTube video (cached in cache/youtube.json)
 scripts/build-static.mjs  regenerates countries/cities reference data and vendor files
 cache/artists.json    artist -> home country, so MusicBrainz is asked only once per artist

@@ -87,7 +87,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(cachePath, JSON.stringify(cache));
 
   let have = 0, total = 0;
-  for (const { path, doc } of docs) {
+  for (const { path } of docs) { // re-read: another script may have updated the file while we were searching
+    const doc = readJSON(path);
     for (const t of doc.tracks) { applyYouTube(t, cache); total++; if (t.yt) have++; }
     writeFileSync(path, JSON.stringify(doc));
   }

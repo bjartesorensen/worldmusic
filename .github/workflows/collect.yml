@@ -24,7 +24,12 @@ jobs:
           node-version: 22
       - run: node scripts/collect.mjs
         env:
-          MB_BUDGET: 2500
+          MB_BUDGET: 0
+      - name: Find where new artists are from
+        run: node scripts/origins.mjs
+        continue-on-error: true
+        env:
+          MB_BUDGET: 3000
       - name: Find YouTube videos for new songs
         run: node scripts/youtube.mjs
         continue-on-error: true

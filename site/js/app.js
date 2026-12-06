@@ -233,14 +233,17 @@
     if (t.lang && t.langSrc !== 'origin') return local.includes(t.lang);
     return t.origin === state.cc; // no direct evidence: assume local artists sing in a local language
   }
+  // Languages spoken across many countries: singing in one says little about where the artist is from.
+  const SHARED_LANGS = new Set(['eng', 'spa', 'fra', 'por', 'ara', 'deu', 'rus', 'zho', 'nld', 'swa']);
+  /** Artist origin unknown: still count the song as local when it is clearly in a language specific to this country. */
+  const looksLocal = (t) => !t.origin && !!t.lang && t.langSrc !== 'origin' && !SHARED_LANGS.has(t.lang) && isLocalLanguage(t);
   function passes(t) {
     const genre = $('f-genre').value, lang = $('f-lang').value, origin = $('f-origin').value, text = $('f-text').value.trim().toLowerCase();
     if (genre && t.genre !== genre) return false;
     if (lang === 'local' ? !isLocalLanguage(t) : lang && t.lang !== lang) return false;
     if (origin) {
       const o = countries[t.origin], c = countries[state.cc];
-      if (!o) return false;
-      if (origin === 'country' ? t.origin !== state.cc : o[origin] !== c[origin]) return false;
+      if (!o) { if (!looksLocal(t)) return false; } else if (origin === 'country' ? t.origin !== state.cc : o[origin] !== c[origin]) return false;
     }
     if (text && !`${t.title} ${t.artist}`.toLowerCase().includes(text)) return false;
     if ($('f-new').checked && !(t.released && t.released >= newSince())) return false;
@@ -261,7 +264,7 @@
     $('actions').hidden = !!panelInfo.missing || !visible.some(playable);
     if (panelInfo.missing) { $('status').textContent = ''; list.replaceChildren(h('li', { className: 'empty', textContent: panelInfo.missing })); return; }
     const filtering = visible.length !== tracks.length;
-    const unknown = tracks.filter((t) => !t.origin).length;
+    const unknown = tracks.filter((t) => !t.origin && !looksLocal(t)).length;
     $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '');
