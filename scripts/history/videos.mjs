@@ -5,6 +5,7 @@
 //
 //   YT_BUDGET=4000   max lookups this run (0 = only apply the cache)
 //   ONLY=US,GB       limit the lookups to some countries
+//   YT_POOL=2        lookups in flight at once
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { pacer, pool } from '../lib.mjs';
 import { loadYouTubeCache, search, ytKey } from '../youtube.mjs';
@@ -40,9 +41,10 @@ for (const { kind, place, path } of files) {
 const queue = [...wanted].sort((a, b) => a[1].best - b[1].best).slice(0, budget);
 console.log(`Old charts: ${wanted.size} songs without a video, looking up ${queue.length}`);
 
-const pace = pacer(350);
+const lanes = Number(process.env.YT_POOL ?? 2);
+const pace = pacer(Math.round(700 / lanes));
 let done = 0, errors = 0, stop = false;
-await pool(queue, 2, async ([k, { q }]) => {
+await pool(queue, lanes, async ([k, { q }]) => {
   if (stop) return;
   await pace();
   try {
