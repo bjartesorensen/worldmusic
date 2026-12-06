@@ -93,6 +93,28 @@ for (const cc of (only ? YT_ONLY.filter((c) => only.includes(c)) : YT_ONLY)) {
     chartMeta[cc] = { source: `YouTube weekly chart (via kworb.net) – top ${tracks.length}`, date: html.match(/Week ending (\d{4})\/(\d\d)\/(\d\d)/)?.slice(1).join('-') || today };
   } catch (e) { console.warn(`  ${cc} (YouTube): ${e.message}`); }
 }
+// Cuba: Pista Cubana's weekly Top 100 of what Cuban radio and television play.
+if (!charts.CU && countries.CU && (!only || only.includes('CU'))) {
+  try {
+    const res = await fetchRetry('https://www.pistacubana.com/lista/top100/posicion', { tries: 2, timeout: 30000 });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = new TextDecoder('iso-8859-1').decode(await res.arrayBuffer());
+    const dec = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#0?39;|&#x27;|&acute;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+    const tracks = html.split('<!-- itemlista oficial-->').slice(1).map((b) => ({
+      rank: +b.match(/class="event_day"[^>]*>(\d+)</)?.[1],
+      title: dec(b.match(/<a href="cancion\/\d+\/[^"]*"[^>]*>([\s\S]*?)<\/a>/)?.[1] || ''),
+      artist: [...b.matchAll(/<a href="artista\/\d+\/[^"]*"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => dec(m[1])).join(', '),
+    })).filter((t) => t.rank && t.title && t.artist).sort((a, b) => a.rank - b.rank)
+      .map((t) => ({ id: null, title: t.title.replace(/\s*\(IA\)\s*$/i, ''), artist: t.artist, artistId: null, genre: null, genres: [], released: null, art: null, url: null, preview: null, _artistSlug: null,
+        ...(/\(IA\)\s*$/i.test(t.title) ? { ai: 'source' } : {}) })); // the list itself labels AI-made songs "(IA)"
+    if (tracks.length >= 20) {
+      charts.CU = tracks;
+      const d = html.replace(/<[^>]+>/g, ' ').match(/FECHA OFICIAL:\s*(\d+)\/([A-Za-z]+)\/(\d{4})/);
+      const parsed = d ? new Date(`${d[1]} ${d[2]} ${d[3]} UTC`) : null;
+      chartMeta.CU = { source: `Pista Cubana – radio and TV top ${tracks.length}`, date: parsed && !isNaN(parsed) ? parsed.toISOString().slice(0, 10) : today };
+    }
+  } catch (e) { console.warn(`  CU (Pista Cubana): ${e.message}`); }
+}
 const got = Object.keys(charts).sort();
 console.log(`  got ${got.length} country charts`);
 if (!got.length) { console.error('No charts fetched; leaving existing data untouched.'); process.exit(1); }

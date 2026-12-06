@@ -31,6 +31,9 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 | What | Source |
 | --- | --- |
 | Country top 100 | Apple Music RSS feed (`rss.marketingtools.apple.com`) |
+| Countries without Apple Music | YouTube weekly charts via kworb.net (top 20); Cuba: Pista Cubana radio/TV top 100 |
+| Charts before December 2026 | Published archives, imported once – see `scripts/history/README.md` |
+| AI-generated music | Community lists: Soul Over AI, CennoxX/spotify-ai-blocker (`scripts/ai.mjs`) |
 | Genre, 30 s preview | iTunes lookup API |
 | Artist's home country | MusicBrainz |
 | City top 50 | Shazam chart CSVs |

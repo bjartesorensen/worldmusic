@@ -23,6 +23,7 @@ export function loadAI() {
 }
 /** Sets track.ai = true for songs by listed AI artists. `artists` is cache/artists.json (Apple artist id -> { n, c }). */
 export function applyAI(track, ai, artists) {
+  if (track.ai === 'source') return track; // the chart's own publisher labelled it
   delete track.ai;
   if (!track.artistId) return track; // name alone is not enough to go on
   const known = artists[track.artistId], n = aiName(track.artist);

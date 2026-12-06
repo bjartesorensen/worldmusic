@@ -140,7 +140,7 @@
   land
     .on('mousemove', (e, f) => tip(e, f.cc ? `${flag(f.cc)} ${countries[f.cc].name}${hasData(f.cc) ? '' : avail[f.cc] ? ` – no chart for ${monthName(state.month)}` : ' – no chart'}` : f.properties.name))
     .on('mouseleave', (e) => tip(e, null))
-    .on('click', (e, f) => { if (f.cc && avail[f.cc]) go({ cc: f.cc, city: null }); });
+    .on('click', (e, f) => { if (f.cc) go({ cc: f.cc, city: null }); });
 
   const isWide = () => innerWidth > 760;
   function size() {
@@ -199,7 +199,7 @@
     draw();
   }
   function paintMap() {
-    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('known', (f) => f.cc && !!avail[f.cc]).classed('active', (f) => f.cc && f.cc === state.cc)
+    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('known', (f) => !!f.cc).classed('active', (f) => f.cc && f.cc === state.cc)
       .classed('in-region', (f) => !!state.region && state.region !== 'world' && f.cc && hasData(f.cc) && inRegion(f.cc, state.region));
     drawCities();
   }
@@ -216,7 +216,7 @@
   function readHash() { // #NO, #NO/oslo, #~europe, each optionally followed by @2026-11
     const m = decodeURIComponent(location.hash.slice(1)).match(/^(?:([A-Z]{2})(?:\/([a-z0-9-]+))?|~([a-z-]+))?(?:@(\d{4}-\d\d))?$/);
     if (!m) return {};
-    return { cc: avail[m[1]] && countries[m[1]] ? m[1] : null, city: m[2] || null, region: regions[m[3]] ? m[3] : null, month: months.includes(m[4]) ? m[4] : latest };
+    return { cc: countries[m[1]] ? m[1] : null, city: m[2] || null, region: regions[m[3]] ? m[3] : null, month: months.includes(m[4]) ? m[4] : latest };
   }
   function writeHash() {
     const s = (state.region ? '~' + state.region : (state.cc || '') + (state.city ? '/' + state.city : '')) + (state.month !== latest ? '@' + state.month : '');
@@ -326,7 +326,8 @@
     if (seq !== loadSeq) return;
     tracks = (data?.tracks || []).map((t, i) => ({ ...t, rank: i + 1 }));
     panelInfo = data ? { source: data.source, date: data.date }
-      : { missing: `No chart for ${name} in ${monthName(month)}.`, jump: available?.length ? nearest(available, month) : null, span: available?.length ? `Charts for ${name}: ${monthName(available[0])} – ${monthName(available[available.length - 1])}.` : '' };
+      : available?.length ? { missing: `No chart for ${name} in ${monthName(month)}.`, jump: nearest(available, month), span: `Charts for ${name}: ${monthName(available[0])} – ${monthName(available[available.length - 1])}.` }
+        : { missing: `Nobody publishes a chart for ${name} that this site can use yet.`, search: name };
     buildFilters();
     render();
   }
@@ -410,7 +411,9 @@
       $('status').textContent = '';
       const to = panelInfo.jump;
       list.replaceChildren(h('li', { className: 'empty' }, h('p', { textContent: panelInfo.missing }), panelInfo.span ? h('p', { textContent: panelInfo.span }) : null,
-        to ? h('button', { className: 'primary', textContent: `Go to ${monthName(to)}`, onclick: () => go({ month: to }) }) : null));
+        to ? h('button', { className: 'primary', textContent: `Go to ${monthName(to)}`, onclick: () => go({ month: to }) }) : null,
+        panelInfo.search ? h('a', { className: 'primary', href: SERVICES[service].url({ artist: panelInfo.search, title: 'music' }), target: '_blank', rel: 'noopener', textContent: `Search ${SERVICES[service].name} for music from ${panelInfo.search} ↗`, onclick: needService }) : null,
+        panelInfo.search ? h('p', { className: 'small', textContent: 'The region charts above still include its neighbours.' }) : null));
       return;
     }
     const filtering = visible.length !== tracks.length;
@@ -563,7 +566,7 @@
   $('settings').onclose = () => { serviceChosen = true; store.set('wm.service', service); renderService(); };
 
   // ------------------------------------------------------------------ top bar
-  const names = allCC.map((cc) => [countries[cc].name, cc]).sort();
+  const names = Object.entries(countries).map(([cc, c]) => [c.name, cc]).sort();
   $('country-list').replaceChildren(...names.map(([n]) => h('option', { value: n })));
   $('finder').onchange = $('finder').oninput = (e) => {
     const hit = names.find(([n]) => n.toLowerCase() === e.target.value.trim().toLowerCase());

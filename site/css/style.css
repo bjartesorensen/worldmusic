@@ -147,6 +147,8 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 .track .open:hover { border-color: var(--accent); color: var(--accent); }
 .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
 .empty p { margin: 0 0 10px; }
+.empty a.primary { display: inline-block; text-decoration: none; }
+.empty .small { font-size: 12.5px; margin-top: 12px; }
 
 .player {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px;
