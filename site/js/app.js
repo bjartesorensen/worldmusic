@@ -19,7 +19,7 @@
   const q = (t) => encodeURIComponent(`${t.artist} ${t.title}`);
   const SERVICES = {
     apple: { name: 'Apple Music', url: (t) => t.url || `https://music.apple.com/search?term=${q(t)}` },
-    spotify: { name: 'Spotify', url: (t) => `https://open.spotify.com/search/${q(t)}` },
+    spotify: { name: 'Spotify', url: (t) => (t.sp ? `https://open.spotify.com/track/${t.sp}` : `https://open.spotify.com/search/${q(t)}`) },
     ytmusic: { name: 'YouTube Music', url: (t) => (t.yt ? `https://music.youtube.com/watch?v=${t.yt}` : `https://music.youtube.com/search?q=${q(t)}`) },
     youtube: { name: 'YouTube', url: (t) => (t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : `https://www.youtube.com/results?search_query=${q(t)}`) },
     deezer: { name: 'Deezer', url: (t) => (t.dz ? `https://www.deezer.com/track/${t.dz}` : `https://www.deezer.com/search/${q(t)}`) },
@@ -47,23 +47,34 @@
   }
   const { countries, languages } = meta;
   const byN3 = Object.fromEntries(Object.entries(countries).filter(([, c]) => c.n3).map(([cc, c]) => [c.n3, cc]));
-  const months = [...new Set(Object.values(index.countries).flat())].sort();
-  const latest = months[months.length - 1];
+  // Old charts (scripts/history) are stored per year and listed as [from, to] month ranges.
+  let hist = { sources: {}, charts: {}, regions: {} };
+  try { hist = await getJSON('data/history/index.json'); } catch { /* no history imported */ }
+  const mNum = (m) => +m.slice(0, 4) * 12 + +m.slice(5) - 1;
+  const mStr = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
+  const span = (a, b) => Array.from({ length: mNum(b) - mNum(a) + 1 }, (_, i) => mStr(mNum(a) + i));
+  const merged = (live = {}, old = {}) => Object.fromEntries([...new Set([...Object.keys(live), ...Object.keys(old)])]
+    .map((k) => [k, [...new Set([...(old[k] || []).flatMap(([a, b]) => span(a, b)), ...(live[k] || [])])].sort()]));
+  const avail = merged(index.countries, hist.charts);        // country -> every month with a chart
+  const availRegion = merged(index.regions, hist.regions);
+  const availSet = Object.fromEntries(Object.entries(avail).map(([cc, list]) => [cc, new Set(list)]));
+  const allCC = Object.keys(avail).filter((cc) => countries[cc]);
+  const latest = Object.values(index.countries).flat().sort().pop();
+  const months = span(Object.values(avail).map((l) => l[0]).sort()[0], latest);
   const state = { cc: null, city: null, region: null, month: latest };
-  const hasData = (cc, month = state.month) => !!index.countries[cc]?.includes(month);
+  const hasData = (cc, month = state.month) => !!availSet[cc]?.has(month);
   // Regions: the world, continents and sub-regions, each with a chart combined from its countries.
   const slugOf = (name) => name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
   const regions = { world: { name: 'World', kind: 'world' } };
-  for (const cc of Object.keys(index.countries)) {
+  for (const cc of allCC) {
     const c = countries[cc];
-    if (!c) continue;
     regions[slugOf(c.region)] ??= { name: c.region, kind: 'region', parent: 'world' };
     if (c.subregion !== c.region) regions[slugOf(c.subregion)] ??= { name: c.subregion, kind: 'subregion', parent: slugOf(c.region) };
   }
-  for (const slug of Object.keys(regions)) if (!index.regions?.[slug]) delete regions[slug];
+  for (const slug of Object.keys(regions)) if (!availRegion[slug]) delete regions[slug];
   const inRegion = (cc, slug) => !!countries[cc] && (slug === 'world' || slugOf(countries[cc].region) === slug || slugOf(countries[cc].subregion) === slug);
   const isOpen = () => !!(state.cc || state.region);
-  const cityList = (cc) => (locations[cc]?.cities || []).filter((c) => index.cities[cc]?.[c.slug]);
+  const cityList = (cc) => (locations[cc]?.cities || []).filter((c) => index.cities[cc]?.[c.slug]?.includes(state.month));
   let tracks = [];   // chart currently shown
   let visible = [];  // after filters
 
@@ -127,9 +138,9 @@
     tooltip.style.top = e.clientY + 14 + 'px';
   };
   land
-    .on('mousemove', (e, f) => tip(e, f.cc ? `${flag(f.cc)} ${countries[f.cc].name}${hasData(f.cc) ? '' : ' – no chart'}` : f.properties.name))
+    .on('mousemove', (e, f) => tip(e, f.cc ? `${flag(f.cc)} ${countries[f.cc].name}${hasData(f.cc) ? '' : avail[f.cc] ? ` – no chart for ${monthName(state.month)}` : ' – no chart'}` : f.properties.name))
     .on('mouseleave', (e) => tip(e, null))
-    .on('click', (e, f) => { if (f.cc && hasData(f.cc)) go({ cc: f.cc, city: null }); });
+    .on('click', (e, f) => { if (f.cc && avail[f.cc]) go({ cc: f.cc, city: null }); });
 
   const isWide = () => innerWidth > 760;
   function size() {
@@ -145,7 +156,7 @@
     const w = width - padR, hgt = height - padB;
     const to = { rot: view.rot.slice(), k: isOpen() ? Math.min(w, hgt) / (2.15 * view.base) : 1, cx: w / 2, cy: hgt / 2 };
     if (state.region && state.region !== 'world') { // face the middle of the region's countries
-      const members = Object.keys(index.countries).filter((cc) => inRegion(cc, state.region)).map((cc) => countries[cc].ll);
+      const members = allCC.filter((cc) => inRegion(cc, state.region)).map((cc) => countries[cc].ll);
       const [x, y, z] = members.reduce((a, [lon, lat]) => { const l = (lon * Math.PI) / 180, p = (lat * Math.PI) / 180; return [a[0] + Math.cos(p) * Math.cos(l), a[1] + Math.cos(p) * Math.sin(l), a[2] + Math.sin(p)]; }, [0, 0, 0]);
       to.rot = [(-Math.atan2(y, x) * 180) / Math.PI, (-Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
       to.k *= regions[state.region].kind === 'subregion' ? 2.2 : 1.35;
@@ -188,7 +199,7 @@
     draw();
   }
   function paintMap() {
-    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('active', (f) => f.cc && f.cc === state.cc)
+    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('known', (f) => f.cc && !!avail[f.cc]).classed('active', (f) => f.cc && f.cc === state.cc)
       .classed('in-region', (f) => !!state.region && state.region !== 'world' && f.cc && hasData(f.cc) && inRegion(f.cc, state.region));
     drawCities();
   }
@@ -205,7 +216,7 @@
   function readHash() { // #NO, #NO/oslo, #~europe, each optionally followed by @2026-11
     const m = decodeURIComponent(location.hash.slice(1)).match(/^(?:([A-Z]{2})(?:\/([a-z0-9-]+))?|~([a-z-]+))?(?:@(\d{4}-\d\d))?$/);
     if (!m) return {};
-    return { cc: index.countries[m[1]] ? m[1] : null, city: m[2] || null, region: regions[m[3]] ? m[3] : null, month: months.includes(m[4]) ? m[4] : latest };
+    return { cc: avail[m[1]] && countries[m[1]] ? m[1] : null, city: m[2] || null, region: regions[m[3]] ? m[3] : null, month: months.includes(m[4]) ? m[4] : latest };
   }
   function writeHash() {
     const s = (state.region ? '~' + state.region : (state.cc || '') + (state.city ? '/' + state.city : '')) + (state.month !== latest ? '@' + state.month : '');
@@ -228,28 +239,51 @@
   }
 
   // ------------------------------------------------------------------ rewind
+  /** The months the arrows move through: those of the place that is open, else every month. */
+  const placeMonths = () => (state.region ? availRegion[state.region] : state.cc && !state.city ? avail[state.cc] : null) || months;
+  const nearest = (pool, target) => pool.reduce((a, b) => (Math.abs(mNum(b) - mNum(target)) < Math.abs(mNum(a) - mNum(target)) ? b : a));
   function renderTime() {
-    const i = months.indexOf(state.month);
+    const pool = placeMonths();
     $('t-label').textContent = monthName(state.month, isWide() ? 'long' : 'short');
-    $('t-label').title = months.length > 1 ? `Charts saved from ${monthName(months[0])}` : `History starts ${monthName(months[0])} – a snapshot is saved every month from now on`;
+    $('t-label').title = `Pick a month – charts go back to ${monthName(months[0])}`;
     document.querySelector('.time').classList.toggle('past', state.month !== latest);
-    $('t-month-back').disabled = $('t-year-back').disabled = i <= 0;
-    $('t-month-fwd').disabled = $('t-year-fwd').disabled = $('t-now').disabled = i >= months.length - 1;
+    $('t-month-back').disabled = $('t-year-back').disabled = !(pool[0] < state.month);
+    $('t-month-fwd').disabled = $('t-year-fwd').disabled = !(pool[pool.length - 1] > state.month);
+    $('t-now').disabled = state.month === latest;
+    if (!$('t-picker').hidden) renderPicker();
   }
   /** Move by n calendar months, landing on the nearest month we actually have. */
   function step(n) {
-    const target = shiftMonth(state.month, n);
-    const pool = n < 0 ? months.filter((m) => m < state.month) : months.filter((m) => m > state.month);
-    if (!pool.length) return;
-    const num = (m) => +m.slice(0, 4) * 12 + +m.slice(5);
-    const pick = pool.reduce((a, b) => (Math.abs(num(b) - num(target)) < Math.abs(num(a) - num(target)) ? b : a));
-    go({ month: pick });
+    const all = placeMonths(), pool = n < 0 ? all.filter((m) => m < state.month) : all.filter((m) => m > state.month);
+    if (pool.length) go({ month: nearest(pool, shiftMonth(state.month, n)) });
   }
   $('t-month-back').onclick = () => step(-1);
   $('t-month-fwd').onclick = () => step(1);
   $('t-year-back').onclick = () => step(-12);
   $('t-year-fwd').onclick = () => step(12);
   $('t-now').onclick = () => go({ month: latest });
+
+  // The month picker: a year slider for the long jumps, twelve buttons for the month.
+  const slider = $('t-slider');
+  slider.min = months[0].slice(0, 4); slider.max = latest.slice(0, 4);
+  $('t-min').textContent = slider.min; $('t-max').textContent = slider.max;
+  function renderPicker() {
+    const year = state.month.slice(0, 4), pool = new Set(placeMonths());
+    slider.value = year; $('t-year').textContent = year;
+    $('t-months').replaceChildren(...Array.from({ length: 12 }, (_, i) => {
+      const m = `${year}-${String(i + 1).padStart(2, '0')}`;
+      return h('button', { textContent: new Date(Date.UTC(2000, i, 15)).toLocaleDateString('en', { month: 'short', timeZone: 'UTC' }), className: m === state.month ? 'active' : '', disabled: !pool.has(m), onclick: () => go({ month: m }) });
+    }));
+  }
+  let sliding;
+  slider.oninput = () => {
+    $('t-year').textContent = slider.value;
+    clearTimeout(sliding);
+    sliding = setTimeout(() => go({ month: nearest(placeMonths(), `${slider.value}-${state.month.slice(5)}`) }), 120);
+  };
+  $('t-label').onclick = (e) => { e.stopPropagation(); $('t-picker').hidden = !$('t-picker').hidden; if (!$('t-picker').hidden) renderPicker(); };
+  $('t-picker').onclick = (e) => e.stopPropagation();
+  addEventListener('click', () => { $('t-picker').hidden = true; });
 
   // ------------------------------------------------------------------ chart panel
   let loadSeq = 0;
@@ -259,7 +293,7 @@
     const crumb = (label, onclick) => (onclick ? h('button', { textContent: label, onclick }) : h('span', { textContent: label }));
     const sep = () => h('span', { className: 'sep', textContent: '›' });
     const chip = (label, active, onclick) => h('button', { textContent: label, className: active ? 'active' : '', onclick });
-    let name, available, url, trail, chips = [];
+    let name, available, live, url, trail, chips = [];
     if (region) {
       const r = regions[region];
       name = r.name;
@@ -269,9 +303,9 @@
       // drill down: world -> continents -> sub-regions -> countries
       const children = Object.entries(regions).filter(([, x]) => x.parent === region).sort((a, b) => a[1].name.localeCompare(b[1].name));
       chips = children.length ? children.map(([slug, x]) => chip(x.name, false, () => go({ region: slug })))
-        : Object.keys(index.countries).filter((x) => inRegion(x, region) && hasData(x)).sort((a, b) => countries[a].name.localeCompare(countries[b].name))
+        : allCC.filter((x) => inRegion(x, region) && hasData(x)).sort((a, b) => countries[a].name.localeCompare(countries[b].name))
           .map((x) => chip(`${flag(x)} ${countries[x].name}`, false, () => go({ cc: x, city: null })));
-      available = index.regions[region];
+      available = availRegion[region]; live = index.regions?.[region];
       url = `data/regions/${region}/${month}.json`;
     } else {
       const c = countries[cc], cities = cityList(cc), cityObj = cities.find((x) => x.slug === city);
@@ -280,22 +314,41 @@
       trail = [crumb('World', () => go({ region: 'world' })), sep(), ...up.flatMap((slug) => [crumb(regions[slug].name, () => go({ region: slug })), sep()]),
         crumb(`${flag(cc)} ${c.name}`, cityObj ? () => go({ city: null }) : null), ...(cityObj ? [sep(), crumb(cityObj.name)] : [])];
       if (cities.length) chips = [chip('Whole country', !city, () => go({ city: null })), ...cities.map((x) => chip(x.name, x.slug === city, () => go({ city: x.slug })))];
-      available = cityObj ? index.cities[cc][city] : index.countries[cc];
+      available = cityObj ? index.cities[cc][city] : avail[cc]; live = cityObj ? available : index.countries[cc];
       url = cityObj ? `data/cities/${cc}/${city}/${month}.json` : `data/charts/${cc}/${month}.json`;
     }
     $('crumbs').replaceChildren(...trail);
     $('places').replaceChildren(...chips);
     let data = null;
     if (available?.includes(month)) {
-      try { data = await getJSON(url); } catch (e) { console.error(e); }
+      try { data = live?.includes(month) ? await getJSON(url) : await loadHistory(region ? `regions/${region}` : `charts/${cc}`, month); } catch (e) { console.error(e); }
     }
     if (seq !== loadSeq) return;
     tracks = (data?.tracks || []).map((t, i) => ({ ...t, rank: i + 1 }));
-    panelInfo = data ? { source: data.source, date: data.date } : { missing: `No chart saved for ${name} in ${monthName(month)}.` + (available?.length ? ` Earliest: ${monthName(available[0])}.` : '') };
+    panelInfo = data ? { source: data.source, date: data.date }
+      : { missing: `No chart for ${name} in ${monthName(month)}.`, jump: available?.length ? nearest(available, month) : null, span: available?.length ? `Charts for ${name}: ${monthName(available[0])} – ${monthName(available[available.length - 1])}.` : '' };
     buildFilters();
     render();
   }
   let panelInfo = {};
+  /** Old charts: one file per place and year; songs are stored once and each month lists their positions. */
+  const yearFiles = new Map();
+  async function loadHistory(path, month) {
+    const url = `data/history/${path}/${month.slice(0, 4)}.json`;
+    if (!yearFiles.has(url)) yearFiles.set(url, getJSON(url).catch((e) => { yearFiles.delete(url); throw e; }));
+    const doc = await yearFiles.get(url), m = doc.months[month.slice(5)];
+    if (!m) return null;
+    const src = hist.sources[m.s];
+    return {
+      date: m.d,
+      source: src ? `${src.name} · month built from ${m.n} ${src.every} ${m.n === 1 ? 'chart' : 'charts'}` : `Combined from ${m.n} country charts`,
+      tracks: m.r.map((i, k) => {
+        const [title, artist, yt, sp, origin, lang, fromOrigin, released] = doc.songs[i];
+        return { title, artist, yt: yt || null, sp: sp || null, origin: origin || null, lang: lang || null, langSrc: lang ? (fromOrigin ? 'origin' : 'script') : null,
+          released: released || null, art: yt ? `https://i.ytimg.com/vi/${yt}/default.jpg` : null, in: m.in?.[k] };
+      }),
+    };
+  }
 
   const fill = (sel, options, keep) => {
     sel.replaceChildren(...options.map(([value, label]) => h('option', { value, textContent: label })));
@@ -350,7 +403,13 @@
     visible = tracks.filter(passes);
     const list = $('tracks');
     $('actions').hidden = !!panelInfo.missing || !visible.some(playable);
-    if (panelInfo.missing) { $('status').textContent = ''; list.replaceChildren(h('li', { className: 'empty', textContent: panelInfo.missing })); return; }
+    if (panelInfo.missing) {
+      $('status').textContent = '';
+      const to = panelInfo.jump;
+      list.replaceChildren(h('li', { className: 'empty' }, h('p', { textContent: panelInfo.missing }), panelInfo.span ? h('p', { textContent: panelInfo.span }) : null,
+        to ? h('button', { className: 'primary', textContent: `Go to ${monthName(to)}`, onclick: () => go({ month: to }) }) : null));
+      return;
+    }
     const filtering = visible.length !== tracks.length;
     const unknown = tracks.filter((t) => !t.origin && !looksLocal(t)).length;
     $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
@@ -360,7 +419,7 @@
     const n = `${fullSongs.length} full ${fullSongs.length === 1 ? 'song' : 'songs'}`;
     $('play-all').textContent = !fullSongs.length ? '▶ Play all previews' : ytMode() ? `▶ Play all – ${n} via ${name}` : `▶ Play in the ${name} player – ${n}`;
     $('play-all').title = fullSongs.length && !ytMode() ? `Press play in the ${name} box, then ⏭ for the next song` : '';
-    $('full-hint').hidden = ['ytmusic', 'youtube', 'apple', 'deezer'].includes(service);
+    $('full-hint').hidden = fullSongs.length > 0 || ['ytmusic', 'youtube'].includes(service);
     $('yt-queue').hidden = !(ytMode() && fullSongs.length);
     $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + fullSongs.slice(0, 50).map((t) => t.yt).join(',');
     $('yt-queue').textContent = fullSongs.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
@@ -390,7 +449,8 @@
   // Apple Music and Deezer have their own embeddable players. They cannot be remote-controlled,
   // so there the listener presses play in the box and uses ⏭ to move on.
   const embedUrl = (t) => (service === 'apple' && t.url?.includes('://music.apple.com/') ? t.url.replace('://music.apple.com/', '://embed.music.apple.com/')
-    : service === 'deezer' && t.dz ? `https://widget.deezer.com/widget/dark/track/${t.dz}?autoplay=true` : null);
+    : service === 'deezer' && t.dz ? `https://widget.deezer.com/widget/dark/track/${t.dz}?autoplay=true`
+      : service === 'spotify' && t.sp ? `https://open.spotify.com/embed/track/${t.sp}` : null);
   const full = (t) => useYT(t) || !!embedUrl(t);
   const playable = (t) => full(t) || !!t.preview;
   const isPlaying = (t) => sameTrack(current, t) && (engine === 'yt' ? ytPlaying : engine === 'embed' ? true : !audio.paused);
@@ -466,7 +526,7 @@
   }
   async function shuffleNext(tries = 0) {
     if (!shuffle) return;
-    const pool = Object.keys(index.countries).filter((cc) => countries[cc] && hasData(cc) && cc !== state.cc);
+    const pool = allCC.filter((cc) => hasData(cc) && cc !== state.cc);
     if (!pool.length) return setShuffle(false);
     await go({ cc: pool[Math.floor(Math.random() * pool.length)], city: null });
     if (!shuffle) return;
@@ -494,10 +554,11 @@
     return h('label', {}, input, s.name);
   }));
   $('open-settings').onclick = $('full-hint').onclick = () => $('settings').showModal();
+  for (const el of document.querySelectorAll('.open-about')) el.onclick = () => $('about').showModal();
   $('settings').onclose = () => { serviceChosen = true; store.set('wm.service', service); renderService(); };
 
   // ------------------------------------------------------------------ top bar
-  const names = Object.keys(index.countries).map((cc) => [countries[cc]?.name, cc]).filter(([n]) => n).sort();
+  const names = allCC.map((cc) => [countries[cc].name, cc]).sort();
   $('country-list').replaceChildren(...names.map(([n]) => h('option', { value: n })));
   $('finder').onchange = $('finder').oninput = (e) => {
     const hit = names.find(([n]) => n.toLowerCase() === e.target.value.trim().toLowerCase());
@@ -506,7 +567,7 @@
   $('home').onclick = () => go({ cc: null });
   $('open-global').onclick = () => go({ region: 'world' });
   $('close-panel').onclick = () => go({ cc: null });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').open && isOpen()) go(state.city ? { city: null } : { cc: null }); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('t-picker').hidden) $('t-picker').hidden = true; else if (e.key === 'Escape' && !$('settings').open && !$('about').open && isOpen()) go(state.city ? { city: null } : { cc: null }); });
   addEventListener('hashchange', () => { const to = readHash(); go(to.region ? to : { cc: null, city: null, ...to, region: null }); });
   addEventListener('resize', size);
 

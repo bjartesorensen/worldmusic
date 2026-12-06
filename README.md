@@ -21,8 +21,10 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
   bottom, skipping videos that may not be embedded. With Apple Music or Deezer, ▶ opens that service's own
   embedded player (sign in inside it for whole songs; ⏭ moves on). With other services ▶ plays a free 30-second preview.
 - **Random** – the 🎲 button plays a random song from a random country and keeps hopping, respecting the filters.
-- **Rewind** – step back by month or year through the saved snapshots. History starts when
-  collection started (December 2026); none of the free sources publish past charts.
+- **Rewind** – step back by month or year, or click the month to pick any month back to 1952.
+  From December 2026 the site keeps its own monthly snapshots; earlier months come from published
+  chart archives (United Kingdom from 1952, United States from 1958, Japan from 1968, about 70
+  countries from 2017) – see `scripts/history/README.md`.
 
 ## Data sources (all free, no API keys)
 

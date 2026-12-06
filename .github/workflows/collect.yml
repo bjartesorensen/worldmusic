@@ -35,6 +35,11 @@ jobs:
         continue-on-error: true
         env:
           YT_BUDGET: 4000
+      - name: Find YouTube videos for songs in the old charts
+        run: node scripts/history/videos.mjs
+        continue-on-error: true
+        env:
+          YT_BUDGET: 6000
       - name: Find Deezer tracks for new songs
         run: node scripts/deezer.mjs
         continue-on-error: true

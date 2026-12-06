@@ -17,7 +17,7 @@
     <div class="time" role="group" aria-label="Rewind">
       <button id="t-year-back" title="Back one year">«</button>
       <button id="t-month-back" title="Back one month">‹</button>
-      <span id="t-label" aria-live="polite">…</span>
+      <button id="t-label" aria-live="polite" aria-haspopup="true">…</button>
       <button id="t-month-fwd" title="Forward one month">›</button>
       <button id="t-year-fwd" title="Forward one year">»</button>
       <button id="t-now" class="now" title="Jump to the current chart">Now</button>
@@ -29,7 +29,11 @@
   <main>
     <div id="map" aria-label="World map"></div>
     <div id="tooltip" hidden></div>
-    <p id="hint" class="hint">Drag to turn the globe · click a country · or see the <button id="open-global">global top 100</button></p>
+    <div id="t-picker" class="picker" hidden>
+      <div class="picker-year"><span id="t-min"></span><input id="t-slider" type="range" step="1" aria-label="Year"><span id="t-max"></span><b id="t-year"></b></div>
+      <div id="t-months" class="picker-months"></div>
+    </div>
+    <p id="hint" class="hint">Drag to turn the globe · click a country · or see the <button id="open-global">global top 100</button><span class="wide-only"> · <button class="open-about">about the data</button></span></p>
 
     <aside id="panel" hidden>
       <div class="panel-head">
@@ -65,9 +69,26 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Your streaming service</h2>
-      <p>Songs open in the service you pick here. With <b>YouTube Music</b> or <b>YouTube</b>, ▶ plays whole songs on this page and carries on down the list. With <b>Apple Music</b> or <b>Deezer</b>, ▶ opens that service's own player here: sign in inside it for whole songs, and use ⏭ for the next one. With the others, ▶ plays a free 30-second preview.</p>
+      <p>Songs open in the service you pick here. With <b>YouTube Music</b> or <b>YouTube</b>, ▶ plays whole songs on this page and carries on down the list. With <b>Apple Music</b> or <b>Deezer</b>, ▶ opens that service's own player here: sign in inside it for whole songs, and use ⏭ for the next one. <b>Spotify</b> does the same for older charts (2017 on); elsewhere ▶ plays a free 30-second preview where there is one.</p>
       <div id="service-options" class="service-options"></div>
       <button class="primary">Done</button>
+      <button type="button" class="open-about linklike">About the data</button>
+    </form>
+  </dialog>
+
+  <dialog id="about">
+    <form method="dialog">
+      <h2>About the data</h2>
+      <p><b>This month</b> – what people play most on Apple Music in each country, city charts from Shazam, and YouTube's charts where Apple Music is not sold. Updated weekly; every month is kept, so the rewind grows by itself.</p>
+      <p><b>Earlier months</b> – built from published chart archives. Each month is one top 100 made from that month's weekly or daily charts:
+        Billboard Hot 100 (United States, from 1958), Official Singles Chart (United Kingdom, from 1952), Oricon and Billboard Japan (from 1968),
+        Billboard Canada, Germany and France (from 2007), Spotify's daily charts (68 countries, 2017–2022) and YouTube's weekly charts (43 countries, from 2018).</p>
+      <p><b>Regions and the world</b> – every country's chart counts the same and the songs' positions are added up. Before 2017 that means only a handful of countries.</p>
+      <p><b>Estimates</b> – language and where an artist is from are worked out from public catalogues and are sometimes wrong or missing.</p>
+      <p class="credits">Chart rankings belong to their publishers: Apple, Shazam, YouTube, Spotify, Billboard, the Official Charts Company and Oricon.
+        Archive data: Artıktay 2026, <i>National music charts on YouTube and Spotify</i> (Zenodo, CC BY 4.0); MGD+ (Zenodo, CC BY 4.0); and the open collections
+        mhollingshead/billboard-hot-100, adjorno/billibdata, JackDanHollister/UkTop100Scrape and sichengchen/oricon. Artist origins: MusicBrainz and Wikidata. Map: Natural Earth.</p>
+      <button class="primary">Close</button>
     </form>
   </dialog>
 

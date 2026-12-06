@@ -27,7 +27,7 @@ export function applyYouTube(track, cache) {
   return track;
 }
 
-async function search(query) {
+export async function search(query) {
   const res = await fetchRetry('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
     tries: 2, timeout: 15000, method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' },
