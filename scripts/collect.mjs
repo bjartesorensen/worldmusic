@@ -108,6 +108,76 @@ for (const cc of got) {
 }
 console.log(`iTunes lookups: ${lookups}`);
 
+// ---------------------------------------------------------------- write country charts
+// Called twice: once as soon as the charts are in (so a slow MusicBrainz never holds
+// the data back), and again at the end with whatever artist origins were learned.
+let lookup = new Map(); // "artist|title" -> track, for matching city charts
+function writeCharts() {
+  lookup = new Map();
+  for (const cc of got) {
+    const tracks = charts[cc].map(({ _artistSlug, ...t }) => {
+      t.origin = artists[t.artistId]?.c || null;
+      Object.assign(t, guessLanguage(t, cc, countries));
+      return t;
+    });
+    for (const t of tracks) { const k = norm(t.artist) + '|' + norm(t.title); if (!lookup.has(k)) lookup.set(k, t); lookup.set(cc + ':' + k, t); }
+    writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: today, source: 'Apple Music – most played', tracks });
+  }
+}
+writeCharts();
+
+// ---------------------------------------------------------------- city charts (Shazam)
+const cityRows = []; // { cc, slug, rows: [[artist, title]] }
+function writeCities() {
+  for (const { cc, slug, rows } of cityRows) {
+    const tracks = rows.map(([artist, title]) => {
+      const k = norm(artist) + '|' + norm(title);
+      const hit = lookup.get(cc + ':' + k) || lookup.get(k);
+      return hit ? { ...hit, title, artist } : { id: null, title, artist };
+    });
+    writeJSON(`${DATA}cities/${cc}/${slug}/${month}.json`, { country: cc, city: slug, month, date: today, source: 'Shazam – city top 50', tracks });
+  }
+}
+if (!process.env.SKIP_CITIES) {
+  const jobs = [];
+  for (const [cc, c] of Object.entries(locations)) {
+    if (only && !only.includes(cc)) continue;
+    for (const city of c.cities) jobs.push({ cc, country: c.slug, city });
+  }
+  console.log(`Shazam city charts: ${jobs.length}`);
+  const pace = pacer(400);
+  await pool(jobs, 2, async ({ cc, country, city }) => {
+    await pace();
+    try {
+      const res = await fetchRetry(`https://www.shazam.com/services/charts/csv/top-50/${country}/${city.shazam}`, { tries: 3 });
+      if (!res.ok) return;
+      const rows = [];
+      for (const line of (await res.text()).split(/\r?\n/)) {
+        const m = line.match(/^\d+,"(.*?)","(.*)"$/); // titles may contain unescaped quotes
+        if (m) rows.push([m[1], m[2]]);
+      }
+      if (rows.length) cityRows.push({ cc, slug: city.slug, rows });
+    } catch (e) { console.warn(`  ${cc}/${city.slug}: ${e.message}`); }
+  });
+  writeCities();
+  console.log(`  wrote ${cityRows.length}`);
+}
+
+// ---------------------------------------------------------------- index of what exists
+function writeIndex() {
+const months = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}-\d\d\.json$/.test(f)).map((f) => f.slice(0, 7)).sort() : []);
+const dirs = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
+const index = { updated: now.toISOString(), countries: {}, cities: {} };
+for (const cc of dirs(DATA + 'charts')) index.countries[cc] = months(`${DATA}charts/${cc}`);
+for (const cc of dirs(DATA + 'cities')) {
+  index.cities[cc] = {};
+  for (const slug of dirs(`${DATA}cities/${cc}`)) index.cities[cc][slug] = months(`${DATA}cities/${cc}/${slug}`);
+}
+writeJSON(DATA + 'index.json', index);
+}
+writeIndex();
+console.log(`Charts written for ${got.length} countries, month ${month}`);
+
 // ---------------------------------------------------------------- artist origin (MusicBrainz)
 const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The feed credits "A, B & C" but artistId/artistUrl belong to the first artist; recover that artist's name. */
@@ -135,7 +205,7 @@ for (const [id, { name }] of queue) {
   await mbPace();
   try {
     const q = encodeURIComponent(`artist:"${name.replace(/["\\]/g, ' ')}"`);
-    const res = await fetchRetry(`https://musicbrainz.org/ws/2/artist?query=${q}&fmt=json&limit=3`, { tries: 3 });
+    const res = await fetchRetry(`https://musicbrainz.org/ws/2/artist?query=${q}&fmt=json&limit=3`, { tries: 2, timeout: 15000 });
     if (!res.ok) continue;
     const hit = (await res.json()).artists?.find((a) => a.score >= 90 && norm(a.name) === norm(name)) || null;
     artists[id] = { n: name, c: hit?.country || null };
@@ -144,58 +214,8 @@ for (const [id, { name }] of queue) {
 }
 writeJSON(artistCachePath, artists);
 
-// ---------------------------------------------------------------- write country charts
-const lookup = new Map(); // "artist|title" -> track, for matching city charts
-for (const cc of got) {
-  const tracks = charts[cc].map(({ _artistSlug, ...t }) => {
-    t.origin = artists[t.artistId]?.c || null;
-    Object.assign(t, guessLanguage(t, cc, countries));
-    return t;
-  });
-  for (const t of tracks) { const k = norm(t.artist) + '|' + norm(t.title); if (!lookup.has(k)) lookup.set(k, t); lookup.set(cc + ':' + k, t); }
-  writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: today, source: 'Apple Music – most played', tracks });
-}
+writeCharts();
+writeCities();
 
-// ---------------------------------------------------------------- city charts (Shazam)
-if (!process.env.SKIP_CITIES) {
-  const jobs = [];
-  for (const [cc, c] of Object.entries(locations)) {
-    if (only && !only.includes(cc)) continue;
-    for (const city of c.cities) jobs.push({ cc, country: c.slug, city });
-  }
-  console.log(`Shazam city charts: ${jobs.length}`);
-  let ok = 0;
-  const pace = pacer(400);
-  await pool(jobs, 2, async ({ cc, country, city }) => {
-    await pace();
-    try {
-      const res = await fetchRetry(`https://www.shazam.com/services/charts/csv/top-50/${country}/${city.shazam}`, { tries: 3 });
-      if (!res.ok) return;
-      const tracks = [];
-      for (const line of (await res.text()).split(/\r?\n/)) {
-        const m = line.match(/^\d+,"(.*?)","(.*)"$/); // titles may contain unescaped quotes
-        if (!m) continue;
-        const k = norm(m[1]) + '|' + norm(m[2]);
-        const hit = lookup.get(cc + ':' + k) || lookup.get(k);
-        tracks.push(hit ? { ...hit, title: m[2], artist: m[1] } : { id: null, title: m[2], artist: m[1] });
-      }
-      if (!tracks.length) return;
-      writeJSON(`${DATA}cities/${cc}/${city.slug}/${month}.json`, { country: cc, city: city.slug, month, date: today, source: 'Shazam – city top 50', tracks });
-      ok++;
-    } catch (e) { console.warn(`  ${cc}/${city.slug}: ${e.message}`); }
-  });
-  console.log(`  wrote ${ok}`);
-}
-
-// ---------------------------------------------------------------- index of what exists
-const months = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}-\d\d\.json$/.test(f)).map((f) => f.slice(0, 7)).sort() : []);
-const dirs = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : []);
-const index = { updated: now.toISOString(), countries: {}, cities: {} };
-for (const cc of dirs(DATA + 'charts')) index.countries[cc] = months(`${DATA}charts/${cc}`);
-for (const cc of dirs(DATA + 'cities')) {
-  index.cities[cc] = {};
-  for (const slug of dirs(`${DATA}cities/${cc}`)) index.cities[cc][slug] = months(`${DATA}cities/${cc}/${slug}`);
-}
-writeJSON(DATA + 'index.json', index);
 const withOrigin = got.flatMap((cc) => charts[cc]).filter((t) => artists[t.artistId]?.c).length;
 console.log(`Done: ${got.length} countries, month ${month}, artist origin known for ${Math.round((100 * withOrigin) / (got.length * 100))}% of entries`);
