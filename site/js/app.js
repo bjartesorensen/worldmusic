@@ -270,6 +270,7 @@
       + ($('f-lang').value ? ' · language is an estimate' : '');
     const full = visible.filter(useYT);
     $('play-all').textContent = ytMode() && full.length ? `▶ Play all – ${full.length} full ${full.length === 1 ? 'song' : 'songs'} via YouTube` : '▶ Play all previews';
+    $('full-hint').hidden = ytMode();
     $('yt-queue').hidden = !(ytMode() && full.length);
     $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + full.slice(0, 50).map((t) => t.yt).join(',');
     $('yt-queue').textContent = full.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
@@ -390,7 +391,7 @@
     input.onchange = () => { service = id; };
     return h('label', {}, input, s.name);
   }));
-  $('open-settings').onclick = () => $('settings').showModal();
+  $('open-settings').onclick = $('full-hint').onclick = () => $('settings').showModal();
   $('settings').onclose = () => { serviceChosen = true; store.set('wm.service', service); renderService(); };
 
   // ------------------------------------------------------------------ top bar

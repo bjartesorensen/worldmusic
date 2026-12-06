@@ -95,7 +95,9 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 .actions { display: flex; align-items: center; gap: 12px; padding: 0 14px 8px; flex-wrap: wrap; }
 .actions[hidden], #yt-wrap[hidden] { display: none; }
 .actions button { background: var(--accent); color: #1a1300; border: 0; border-radius: 16px; padding: 5px 14px; font-weight: 600; }
-.actions a { color: var(--accent); font-size: 13px; }
+.actions a, .actions .linklike { color: var(--accent); font-size: 13px; }
+.actions .linklike { background: none; border: 0; padding: 0; font-weight: 400; text-decoration: underline; }
+.actions .linklike[hidden] { display: none; }
 #yt-wrap { flex: none; height: 200px; background: #000; border-top: 1px solid var(--line); }
 .status { margin: 0; padding: 0 14px 8px; color: var(--muted); font-size: 12.5px; }
 
