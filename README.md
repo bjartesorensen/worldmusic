@@ -3,7 +3,7 @@
 A world map of what each country is listening to. Click a country to see its current
 top 100 songs, filter them, drill into cities, and rewind month by month.
 
-Live under `/worldmusic` on the VPS – see [deploy/README.md](deploy/README.md).
+Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in [deploy/README.md](deploy/README.md).
 
 ## What it does
 
