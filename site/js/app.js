@@ -325,13 +325,37 @@
     }
     if (seq !== loadSeq) return;
     tracks = (data?.tracks || []).map((t, i) => ({ ...t, rank: i + 1 }));
-    panelInfo = data ? { source: data.source, date: data.date }
+    panelInfo = data ? { source: data.source, date: data.date, genres: region && data.genres?.length ? data.genres : null, key: `${month}|${region}` }
       : available?.length ? { missing: `No chart for ${name} in ${monthName(month)}.`, jump: nearest(available, month), span: `Charts for ${name}: ${monthName(available[0])} – ${monthName(available[available.length - 1])}.` }
         : { missing: `Nobody publishes a chart for ${name} that this site can use yet.`, search: name };
     buildFilters();
+    await ensureGenre();
+    if (seq !== loadSeq) return;
+    buildFilters(); // language counts follow the genre's own list
     render();
   }
   let panelInfo = {};
+  // A region's overall top 100 has room for only a few songs of most genres, so each region
+  // also has its own top 100 per genre (scripts/regions.mjs), fetched when a genre is picked.
+  const genreSlug = (g) => g.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const genreFiles = new Map();
+  let genreChart = null; // { key, list } for the region, month and genre being shown
+  const genreKey = () => (panelInfo.genres && $('f-genre').value ? `${panelInfo.key}|${$('f-genre').value}` : null);
+  async function ensureGenre() {
+    const key = genreKey();
+    if (!key) { genreChart = null; return; }
+    if (genreChart?.key === key) return;
+    const region = state.region, url = `data/genres/${state.month}/${genreSlug($('f-genre').value)}.json`;
+    try {
+      if (!genreFiles.has(url)) genreFiles.set(url, getJSON(url).catch((e) => { genreFiles.delete(url); throw e; }));
+      const doc = await genreFiles.get(url);
+      const list = doc.songs.filter((t) => t.r[region]).sort((a, b) => b.r[region][0] - a.r[region][0])
+        .map((t, i) => ({ ...t, rank: i + 1, score: t.r[region][0], in: t.r[region][1] }));
+      if (genreKey() === key) genreChart = { key, list };
+    } catch (e) { console.error(e); if (genreKey() === key) genreChart = null; }
+  }
+  /** The songs the filters work on: the genre's own top 100 when there is one, else the chart. */
+  const base = () => (genreChart && genreChart.key === genreKey() ? genreChart.list : tracks);
   /** Old charts: one file per place and year; songs are stored once and each month lists their positions. */
   const yearFiles = new Map();
   async function loadHistory(path, month) {
@@ -358,12 +382,12 @@
   };
   const counted = (key) => {
     const n = new Map();
-    for (const t of tracks) if (t[key]) n.set(t[key], (n.get(t[key]) || 0) + 1);
+    for (const t of base()) if (t[key]) n.set(t[key], (n.get(t[key]) || 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1]);
   };
   function buildFilters() {
     const c = countries[state.cc], r = regions[state.region];
-    fill($('f-genre'), [['', 'All genres'], ...counted('genre').map(([g, n]) => [g, `${g} (${n})`])], $('f-genre').value);
+    fill($('f-genre'), [['', 'All genres'], ...(panelInfo.genres ? panelInfo.genres.map(([g, n]) => [g, n > 100 ? `${g} (top 100)` : `${g} (${n})`]) : counted('genre').map(([g, n]) => [g, `${g} (${n})`]))], $('f-genre').value);
     fill($('f-lang'), [['', 'All languages'], ...(c ? [['local', 'Local languages only']] : []), ...counted('lang').map(([l, n]) => [l, `${languages[l] || l} (${n})`])], $('f-lang').value);
     fill($('f-origin'), [['', 'Artists from anywhere'], ...(c ? [['country', `Only from ${c.name}`], ['subregion', `Only from ${c.subregion}`], ...(c.region !== c.subregion ? [['region', `Only from ${c.region}`]] : [])]
       : r.kind !== 'world' ? [['here', `Only from ${r.name}`]] : [])], $('f-origin').value);
@@ -399,13 +423,15 @@
     d.setUTCDate(d.getUTCDate() - 364);
     return d.toISOString().slice(0, 10);
   }
-  for (const id of ['f-genre', 'f-lang', 'f-origin', 'f-new']) $(id).onchange = render;
+  for (const id of ['f-lang', 'f-origin', 'f-new']) $(id).onchange = render;
+  $('f-genre').onchange = async () => { await ensureGenre(); buildFilters(); render(); };
   $('f-ai').checked = store.get('wm.hideAI') === '1';
   $('f-ai').onchange = () => { store.set('wm.hideAI', $('f-ai').checked ? '1' : '0'); render(); };
   $('f-text').oninput = render;
 
   function render() {
-    visible = tracks.filter(passes);
+    const all = base(), ofGenre = all !== tracks ? ` ${$('f-genre').value}` : '';
+    visible = all.filter(passes);
     const list = $('tracks');
     $('actions').hidden = !!panelInfo.missing || !visible.some(playable);
     if (panelInfo.missing) {
@@ -417,10 +443,10 @@
         panelInfo.search ? h('p', { className: 'small', textContent: 'The region charts above still include its neighbours.' }) : null));
       return;
     }
-    const filtering = visible.length !== tracks.length;
-    const unknown = tracks.filter((t) => !t.origin && !looksLocal(t)).length;
-    const aiHidden = $('f-ai').checked ? tracks.filter((t) => t.ai).length : 0;
-    $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : panelInfo.source.startsWith('Number ones') ? `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
+    const filtering = visible.length !== all.length;
+    const unknown = all.filter((t) => !t.origin && !looksLocal(t)).length;
+    const aiHidden = $('f-ai').checked ? all.filter((t) => t.ai).length : 0;
+    $('status').textContent = `${filtering ? `${visible.length} of ${all.length}${ofGenre} songs` : panelInfo.source.startsWith('Number ones') ? `${all.length} ${all.length === 1 ? 'song' : 'songs'}` : `Top ${all.length}${ofGenre}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '')
       + (aiHidden ? ` · ${aiHidden} AI ${aiHidden === 1 ? 'song' : 'songs'} hidden` : '');

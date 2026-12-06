@@ -3,7 +3,7 @@
 // country counting the same. Cheap to run, so run it after anything that changes the charts.
 //
 //   MONTH=2026-12   which month to build (default: newest; "all" = every month)
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
 const DATA = root + 'site/data/';
@@ -11,7 +11,14 @@ const readJSON = (p) => JSON.parse(readFileSync(p, 'utf8'));
 export const regionSlug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 const songKey = (t) => `${t.artist}|${t.title}`.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[^\p{L}\p{N}|]+/gu, ' ').trim();
 
+/** File name for a genre: "R&B/Soul" -> "r-b-soul". The site uses the same rule. */
+export const genreSlug = (g) => g.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 export function buildRegions(month) {
+  // Genre charts: a region's overall top 100 holds only a couple of reggae songs, so for every
+  // genre we also keep each region's own top 100 of that genre, one file per genre with the
+  // songs stored once: data/genres/MONTH/SLUG.json -> songs[].r = { regionSlug: [score, countries] }.
+  const byGenre = new Map(); // genre -> Map(songKey -> { track, r })
   const { countries } = readJSON(DATA + 'countries.json');
   const groups = new Map(); // slug -> { name, charts: [] }
   const add = (name, doc) => { const slug = regionSlug(name); if (!groups.has(slug)) groups.set(slug, { name, charts: [] }); groups.get(slug).charts.push(doc); };
@@ -31,14 +38,32 @@ export function buildRegions(month) {
       s.score += Math.max(1, 101 - (i + 1)); s.in.push(doc.country);
       if (i < s.best) { s.best = i; s.track = t; }
     });
-    const tracks = [...songs.values()].sort((a, b) => b.score - a.score).slice(0, 100)
-      .map((s) => ({ ...s.track, score: s.score, in: s.in.length }));
+    const ranked = [...songs.entries()].sort((a, b) => b[1].score - a[1].score);
+    const tracks = ranked.slice(0, 100).map(([, s]) => ({ ...s.track, score: s.score, in: s.in.length }));
+    const genreCount = new Map();
+    for (const [k, s] of ranked) {
+      const g = s.track.genre;
+      if (!g || !genreSlug(g)) continue;
+      const n = (genreCount.get(g) || 0) + 1;
+      genreCount.set(g, n);
+      if (n > 100) continue;
+      const pool = byGenre.get(g) || byGenre.set(g, new Map()).get(g);
+      const e = pool.get(k) || pool.set(k, { track: s.track, r: {} }).get(k);
+      e.r[slug] = [s.score, s.in.length];
+    }
+    const genres = [...genreCount].sort((a, b) => b[1] - a[1]);
     const dates = charts.map((d) => d.date).sort();
     mkdirSync(`${DATA}regions/${slug}`, { recursive: true });
     writeFileSync(`${DATA}regions/${slug}/${month}.json`, JSON.stringify({
       region: slug, name, month, date: dates[dates.length - 1], countries: charts.length,
-      source: `Combined from ${charts.length} country charts`, tracks,
+      source: `Combined from ${charts.length} country charts`, genres, tracks,
     }));
+  }
+  const dir = `${DATA}genres/${month}`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const [genre, pool] of byGenre) {
+    writeFileSync(`${dir}/${genreSlug(genre)}.json`, JSON.stringify({ genre, month, songs: [...pool.values()].map(({ track, r }) => ({ ...track, r })) }));
   }
   return groups.size;
 }
