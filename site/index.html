@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Music – what the world is listening to</title>
+  <meta name="description" content="Click any country on the map to see its current top 100 songs. Filter by genre, language and local artists, and rewind through time.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1><button id="home" title="Back to the whole world">World Music</button></h1>
+    <div class="finder">
+      <input id="finder" type="search" list="country-list" placeholder="Find a country…" autocomplete="off" aria-label="Find a country">
+      <datalist id="country-list"></datalist>
+    </div>
+    <div class="time" role="group" aria-label="Rewind">
+      <button id="t-year-back" title="Back one year">«</button>
+      <button id="t-month-back" title="Back one month">‹</button>
+      <span id="t-label" aria-live="polite">…</span>
+      <button id="t-month-fwd" title="Forward one month">›</button>
+      <button id="t-year-fwd" title="Forward one year">»</button>
+      <button id="t-now" class="now" title="Jump to the current chart">Now</button>
+    </div>
+    <button id="open-settings" class="service" title="Choose your streaming service">♫ <span id="service-name"></span></button>
+  </header>
+
+  <main>
+    <div id="map" aria-label="World map"></div>
+    <div id="tooltip" hidden></div>
+    <p id="hint" class="hint">Click a country to see what it is listening to</p>
+
+    <aside id="panel" hidden>
+      <div class="panel-head">
+        <nav id="crumbs" aria-label="Location"></nav>
+        <button id="close-panel" title="Close" aria-label="Close">×</button>
+      </div>
+      <div id="places" class="places"></div>
+      <div class="filters">
+        <select id="f-genre" aria-label="Genre"></select>
+        <select id="f-lang" aria-label="Language"></select>
+        <select id="f-origin" aria-label="Where the artist is from"></select>
+        <input id="f-text" type="search" placeholder="Search title or artist" aria-label="Search">
+      </div>
+      <p id="status" class="status"></p>
+      <ol id="tracks" class="tracks"></ol>
+      <div id="player" class="player" hidden>
+        <button id="p-toggle" aria-label="Play or pause">❚❚</button>
+        <div class="p-meta"><b id="p-title"></b><span id="p-artist"></span></div>
+        <a id="p-open" target="_blank" rel="noopener">Open</a>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Your streaming service</h2>
+      <p>Songs open in the service you pick here. The ▶ button on each song plays a free 30-second preview right on this page.</p>
+      <div id="service-options" class="service-options"></div>
+      <button class="primary">Done</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/topojson-client.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

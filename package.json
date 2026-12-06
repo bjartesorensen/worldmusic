@@ -1,0 +1,19 @@
+{
+  "name": "worldmusic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "World map of what each country is listening to, with filters and a rewind control.",
+  "scripts": {
+    "collect": "node scripts/collect.mjs",
+    "build:static": "node scripts/build-static.mjs",
+    "serve": "python3 -m http.server 8080 --directory site"
+  },
+  "devDependencies": {
+    "all-the-cities": "^3.1.0",
+    "d3": "^7.9.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2",
+    "world-countries": "^5.1.0"
+  }
+}
