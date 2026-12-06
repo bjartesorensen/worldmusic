@@ -18,6 +18,7 @@ import { fetchRetry, getJSON, pacer, pool, sleep } from './lib.mjs';
 import { guessLanguage } from './language.mjs';
 import { applyYouTube, loadYouTubeCache } from './youtube.mjs';
 import { applyDeezer, loadDeezerCache } from './deezer.mjs';
+import { buildRegions, indexRegions } from './regions.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const DATA = root + 'site/data/';
@@ -180,6 +181,8 @@ for (const cc of dirs(DATA + 'cities')) {
 writeJSON(DATA + 'index.json', index);
 }
 writeIndex();
+buildRegions(month);
+indexRegions();
 console.log(`Charts written for ${got.length} countries, month ${month}`);
 
 // ---------------------------------------------------------------- artist origin (MusicBrainz)
@@ -220,6 +223,8 @@ writeJSON(artistCachePath, artists);
 
 writeCharts();
 writeCities();
+buildRegions(month);
+indexRegions();
 
 const withOrigin = got.flatMap((cc) => charts[cc]).filter((t) => artists[t.artistId]?.c).length;
 console.log(`Done: ${got.length} countries, month ${month}, artist origin known for ${Math.round((100 * withOrigin) / (got.length * 100))}% of entries`);

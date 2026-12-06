@@ -9,6 +9,8 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 
 - **Globe** – drag to turn, scroll or pinch to zoom; every country with a chart is highlighted; click it (or use the search box).
 - **Top 100 per country** – from Apple Music's public "most played" feed.
+- **Regions** – a Global chart plus continents and sub-regions, each combined from its countries' charts
+  (every country counts the same); drill down World → Europe → Northern Europe → Norway.
 - **Cities** – where Shazam publishes a city chart (175 cities, e.g. Mumbai / Delhi / Bengaluru
   for India), dots appear on the map and you can click into the city's top 50.
 - **Filters** – genre, language, where the artist is from (this country / this region / this continent),
@@ -50,6 +52,7 @@ site/                 the website – static files, no build step
     charts/CC/YYYY-MM.json
     cities/CC/city/YYYY-MM.json
 scripts/collect.mjs   fetches the charts (run weekly by GitHub Actions)
+scripts/regions.mjs   combines country charts into global / continent / sub-region charts
 scripts/origins.mjs   finds each artist's home country (MusicBrainz, cached in cache/artists.json)
 scripts/youtube.mjs   finds each song's YouTube video (cached in cache/youtube.json)
 scripts/build-static.mjs  regenerates countries/cities reference data and vendor files

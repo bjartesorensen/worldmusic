@@ -49,8 +49,20 @@
   const byN3 = Object.fromEntries(Object.entries(countries).filter(([, c]) => c.n3).map(([cc, c]) => [c.n3, cc]));
   const months = [...new Set(Object.values(index.countries).flat())].sort();
   const latest = months[months.length - 1];
-  const state = { cc: null, city: null, month: latest };
+  const state = { cc: null, city: null, region: null, month: latest };
   const hasData = (cc, month = state.month) => !!index.countries[cc]?.includes(month);
+  // Regions: the world, continents and sub-regions, each with a chart combined from its countries.
+  const slugOf = (name) => name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+  const regions = { world: { name: 'World', kind: 'world' } };
+  for (const cc of Object.keys(index.countries)) {
+    const c = countries[cc];
+    if (!c) continue;
+    regions[slugOf(c.region)] ??= { name: c.region, kind: 'region', parent: 'world' };
+    if (c.subregion !== c.region) regions[slugOf(c.subregion)] ??= { name: c.subregion, kind: 'subregion', parent: slugOf(c.region) };
+  }
+  for (const slug of Object.keys(regions)) if (!index.regions?.[slug]) delete regions[slug];
+  const inRegion = (cc, slug) => !!countries[cc] && (slug === 'world' || slugOf(countries[cc].region) === slug || slugOf(countries[cc].subregion) === slug);
+  const isOpen = () => !!(state.cc || state.region);
   const cityList = (cc) => (locations[cc]?.cities || []).filter((c) => index.cities[cc]?.[c.slug]);
   let tracks = [];   // chart currently shown
   let visible = [];  // after filters
@@ -129,9 +141,15 @@
   /** Turn the globe to the selected country (its largest landmass) and zoom in, leaving room for the panel. */
   function focus(animate = true) {
     const { width, height } = $('map').getBoundingClientRect();
-    const padR = state.cc && isWide() ? 440 : 0, padB = state.cc && !isWide() ? height * 0.62 : 0;
+    const padR = isOpen() && isWide() ? 440 : 0, padB = isOpen() && !isWide() ? height * 0.62 : 0;
     const w = width - padR, hgt = height - padB;
-    const to = { rot: view.rot.slice(), k: state.cc ? view.k : 1, cx: w / 2, cy: hgt / 2 };
+    const to = { rot: view.rot.slice(), k: isOpen() ? Math.min(w, hgt) / (2.15 * view.base) : 1, cx: w / 2, cy: hgt / 2 };
+    if (state.region && state.region !== 'world') { // face the middle of the region's countries
+      const members = Object.keys(index.countries).filter((cc) => inRegion(cc, state.region)).map((cc) => countries[cc].ll);
+      const [x, y, z] = members.reduce((a, [lon, lat]) => { const l = (lon * Math.PI) / 180, p = (lat * Math.PI) / 180; return [a[0] + Math.cos(p) * Math.cos(l), a[1] + Math.cos(p) * Math.sin(l), a[2] + Math.sin(p)]; }, [0, 0, 0]);
+      to.rot = [(-Math.atan2(y, x) * 180) / Math.PI, (-Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI];
+      to.k *= regions[state.region].kind === 'subregion' ? 2.2 : 1.35;
+    }
     if (state.cc) {
       const f = featureOf[state.cc];
       let centre = countries[state.cc].ll, extent = 1.5; // countries too small to be drawn: use their coordinates
@@ -170,39 +188,43 @@
     draw();
   }
   function paintMap() {
-    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('active', (f) => f.cc && f.cc === state.cc);
+    land.classed('has-data', (f) => f.cc && hasData(f.cc)).classed('active', (f) => f.cc && f.cc === state.cc)
+      .classed('in-region', (f) => !!state.region && state.region !== 'world' && f.cc && hasData(f.cc) && inRegion(f.cc, state.region));
     drawCities();
   }
   // With nothing selected and nobody touching it, the globe turns slowly.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     d3.timer(() => {
-      if (state.cc || tweening || document.hidden || Date.now() - lastTouch < 4000) return;
+      if (isOpen() || tweening || document.hidden || Date.now() - lastTouch < 4000) return;
       view.rot = [view.rot[0] + 0.06, view.rot[1]];
       moving = true; draw();
     });
   }
 
   // ------------------------------------------------------------------ navigation
-  function readHash() {
-    const m = decodeURIComponent(location.hash.slice(1)).match(/^([A-Z]{2})?(?:\/([a-z0-9-]+))?(?:@(\d{4}-\d\d))?$/);
+  function readHash() { // #NO, #NO/oslo, #~europe, each optionally followed by @2026-11
+    const m = decodeURIComponent(location.hash.slice(1)).match(/^(?:([A-Z]{2})(?:\/([a-z0-9-]+))?|~([a-z-]+))?(?:@(\d{4}-\d\d))?$/);
     if (!m) return {};
-    return { cc: index.countries[m[1]] ? m[1] : null, city: m[2] || null, month: months.includes(m[3]) ? m[3] : latest };
+    return { cc: index.countries[m[1]] ? m[1] : null, city: m[2] || null, region: regions[m[3]] ? m[3] : null, month: months.includes(m[4]) ? m[4] : latest };
   }
   function writeHash() {
-    const s = (state.cc || '') + (state.city ? '/' + state.city : '') + (state.month !== latest ? '@' + state.month : '');
+    const s = (state.region ? '~' + state.region : (state.cc || '') + (state.city ? '/' + state.city : '')) + (state.month !== latest ? '@' + state.month : '');
     history.replaceState(null, '', s ? '#' + s : location.pathname + location.search);
   }
+  /** Change what is shown. A country and a region are mutually exclusive; { cc: null } closes the panel. */
   async function go(change, { animate = true } = {}) {
-    const moved = 'cc' in change && change.cc !== state.cc;
+    const before = `${state.cc}|${state.region}`;
+    if (change.region) change = { ...change, cc: null, city: null };
+    else if ('cc' in change) change = { region: null, ...change };
     Object.assign(state, change);
     if (!state.cc) state.city = null;
     writeHash();
     paintMap();
     renderTime();
-    if (moved || !('month' in change)) focus(animate);
-    $('hint').hidden = !!state.cc;
-    $('panel').hidden = !state.cc;
-    if (state.cc) await loadChart();
+    if (before !== `${state.cc}|${state.region}` || !('month' in change)) focus(animate);
+    $('hint').hidden = isOpen();
+    $('panel').hidden = !isOpen();
+    if (isOpen()) await loadChart();
   }
 
   // ------------------------------------------------------------------ rewind
@@ -233,29 +255,43 @@
   let loadSeq = 0;
   async function loadChart() {
     const seq = ++loadSeq;
-    const { cc, city, month } = state;
-    const c = countries[cc];
-    const cities = cityList(cc);
-    const cityObj = cities.find((x) => x.slug === city);
-
-    $('crumbs').replaceChildren(...[
-      h('button', { textContent: 'World', onclick: () => go({ cc: null }) }), h('span', { className: 'sep', textContent: '›' }),
-      cityObj ? h('button', { textContent: `${flag(cc)} ${c.name}`, onclick: () => go({ city: null }) }) : h('span', { textContent: `${flag(cc)} ${c.name}` }),
-      cityObj ? h('span', { className: 'sep', textContent: '›' }) : null, cityObj ? h('span', { textContent: cityObj.name }) : null,
-    ].filter(Boolean));
-    $('places').replaceChildren(...(cities.length ? [
-      h('button', { textContent: 'Whole country', className: city ? '' : 'active', onclick: () => go({ city: null }) }),
-      ...cities.map((x) => h('button', { textContent: x.name, className: x.slug === city ? 'active' : '', onclick: () => go({ city: x.slug }) })),
-    ] : []));
-
-    const available = cityObj ? index.cities[cc][city] : index.countries[cc];
+    const { cc, city, region, month } = state;
+    const crumb = (label, onclick) => (onclick ? h('button', { textContent: label, onclick }) : h('span', { textContent: label }));
+    const sep = () => h('span', { className: 'sep', textContent: '›' });
+    const chip = (label, active, onclick) => h('button', { textContent: label, className: active ? 'active' : '', onclick });
+    let name, available, url, trail, chips = [];
+    if (region) {
+      const r = regions[region];
+      name = r.name;
+      trail = [];
+      for (let p = r.parent; p; p = regions[p].parent) { const slug = p; trail.unshift(crumb(regions[slug].name, () => go({ region: slug })), sep()); }
+      trail.push(crumb(r.kind === 'world' ? 'World – global chart' : r.name));
+      // drill down: world -> continents -> sub-regions -> countries
+      const children = Object.entries(regions).filter(([, x]) => x.parent === region).sort((a, b) => a[1].name.localeCompare(b[1].name));
+      chips = children.length ? children.map(([slug, x]) => chip(x.name, false, () => go({ region: slug })))
+        : Object.keys(index.countries).filter((x) => inRegion(x, region) && hasData(x)).sort((a, b) => countries[a].name.localeCompare(countries[b].name))
+          .map((x) => chip(`${flag(x)} ${countries[x].name}`, false, () => go({ cc: x, city: null })));
+      available = index.regions[region];
+      url = `data/regions/${region}/${month}.json`;
+    } else {
+      const c = countries[cc], cities = cityList(cc), cityObj = cities.find((x) => x.slug === city);
+      name = cityObj?.name || c.name;
+      const up = [slugOf(c.region), ...(c.subregion !== c.region ? [slugOf(c.subregion)] : [])].filter((slug) => regions[slug]);
+      trail = [crumb('World', () => go({ region: 'world' })), sep(), ...up.flatMap((slug) => [crumb(regions[slug].name, () => go({ region: slug })), sep()]),
+        crumb(`${flag(cc)} ${c.name}`, cityObj ? () => go({ city: null }) : null), ...(cityObj ? [sep(), crumb(cityObj.name)] : [])];
+      if (cities.length) chips = [chip('Whole country', !city, () => go({ city: null })), ...cities.map((x) => chip(x.name, x.slug === city, () => go({ city: x.slug })))];
+      available = cityObj ? index.cities[cc][city] : index.countries[cc];
+      url = cityObj ? `data/cities/${cc}/${city}/${month}.json` : `data/charts/${cc}/${month}.json`;
+    }
+    $('crumbs').replaceChildren(...trail);
+    $('places').replaceChildren(...chips);
     let data = null;
     if (available?.includes(month)) {
-      try { data = await getJSON(cityObj ? `data/cities/${cc}/${city}/${month}.json` : `data/charts/${cc}/${month}.json`); } catch (e) { console.error(e); }
+      try { data = await getJSON(url); } catch (e) { console.error(e); }
     }
     if (seq !== loadSeq) return;
     tracks = (data?.tracks || []).map((t, i) => ({ ...t, rank: i + 1 }));
-    panelInfo = data ? { source: data.source, date: data.date } : { missing: `No chart saved for ${cityObj?.name || c.name} in ${monthName(month)}.` + (available?.length ? ` Earliest: ${monthName(available[0])}.` : '') };
+    panelInfo = data ? { source: data.source, date: data.date } : { missing: `No chart saved for ${name} in ${monthName(month)}.` + (available?.length ? ` Earliest: ${monthName(available[0])}.` : '') };
     buildFilters();
     render();
   }
@@ -271,10 +307,11 @@
     return [...n].sort((a, b) => b[1] - a[1]);
   };
   function buildFilters() {
-    const c = countries[state.cc];
+    const c = countries[state.cc], r = regions[state.region];
     fill($('f-genre'), [['', 'All genres'], ...counted('genre').map(([g, n]) => [g, `${g} (${n})`])], $('f-genre').value);
-    fill($('f-lang'), [['', 'All languages'], ['local', 'Local languages only'], ...counted('lang').map(([l, n]) => [l, `${languages[l] || l} (${n})`])], $('f-lang').value);
-    fill($('f-origin'), [['', 'Artists from anywhere'], ['country', `Only from ${c.name}`], ['subregion', `Only from ${c.subregion}`], ...(c.region !== c.subregion ? [['region', `Only from ${c.region}`]] : [])], $('f-origin').value);
+    fill($('f-lang'), [['', 'All languages'], ...(c ? [['local', 'Local languages only']] : []), ...counted('lang').map(([l, n]) => [l, `${languages[l] || l} (${n})`])], $('f-lang').value);
+    fill($('f-origin'), [['', 'Artists from anywhere'], ...(c ? [['country', `Only from ${c.name}`], ['subregion', `Only from ${c.subregion}`], ...(c.region !== c.subregion ? [['region', `Only from ${c.region}`]] : [])]
+      : r.kind !== 'world' ? [['here', `Only from ${r.name}`]] : [])], $('f-origin').value);
   }
   function isLocalLanguage(t) {
     const c = countries[state.cc];
@@ -286,14 +323,15 @@
   // Languages spoken across many countries: singing in one says little about where the artist is from.
   const SHARED_LANGS = new Set(['eng', 'spa', 'fra', 'por', 'ara', 'deu', 'rus', 'zho', 'nld', 'swa']);
   /** Artist origin unknown: still count the song as local when it is clearly in a language specific to this country. */
-  const looksLocal = (t) => !t.origin && !!t.lang && t.langSrc !== 'origin' && !SHARED_LANGS.has(t.lang) && isLocalLanguage(t);
+  const looksLocal = (t) => !!state.cc && !t.origin && !!t.lang && t.langSrc !== 'origin' && !SHARED_LANGS.has(t.lang) && isLocalLanguage(t);
   function passes(t) {
     const genre = $('f-genre').value, lang = $('f-lang').value, origin = $('f-origin').value, text = $('f-text').value.trim().toLowerCase();
     if (genre && t.genre !== genre) return false;
     if (lang === 'local' ? !isLocalLanguage(t) : lang && t.lang !== lang) return false;
     if (origin) {
       const o = countries[t.origin], c = countries[state.cc];
-      if (!o) { if (!looksLocal(t)) return false; } else if (origin === 'country' ? t.origin !== state.cc : o[origin] !== c[origin]) return false;
+      if (origin === 'here') { if (!inRegion(t.origin, state.region)) return false; }
+      else if (!o) { if (!looksLocal(t)) return false; } else if (origin === 'country' ? t.origin !== state.cc : o[origin] !== c[origin]) return false;
     }
     if (text && !`${t.title} ${t.artist}`.toLowerCase().includes(text)) return false;
     if ($('f-new').checked && !(t.released && t.released >= newSince())) return false;
@@ -328,7 +366,7 @@
     $('yt-queue').textContent = fullSongs.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
     if (!visible.length) { list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs match these filters.' })); return; }
     list.replaceChildren(...visible.map((t) => {
-      const tags = [...new Set([t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang)].filter(Boolean))].join(' · ');
+      const tags = [...new Set([t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang), t.in && `charting in ${t.in} ${t.in === 1 ? 'country' : 'countries'}`].filter(Boolean))].join(' · ');
       const art = h('button', { className: 'art', disabled: !playable(t), title: full(t) ? `Play the full song (${SERVICES[service].name})` : t.preview ? 'Play 30-second preview' : 'Nothing to play for this song', onclick: () => toggle(t) },
         h('span', { textContent: isPlaying(t) ? '❚❚' : '▶' }));
       if (t.art) art.style.backgroundImage = `url("${t.art}")`;
@@ -448,7 +486,7 @@
   function renderService() {
     $('service-name').textContent = SERVICES[service].name;
     if (current) { $('p-open').href = SERVICES[service].url(current); $('p-open').textContent = `Open in ${SERVICES[service].name} ↗`; }
-    if (state.cc) render();
+    if (isOpen()) render();
   }
   $('service-options').replaceChildren(...Object.entries(SERVICES).map(([id, s]) => {
     const input = h('input', { type: 'radio', name: 'service', value: id, checked: id === service });
@@ -466,13 +504,14 @@
     if (hit) { e.target.value = ''; e.target.blur(); go({ cc: hit[1], city: null }); }
   };
   $('home').onclick = () => go({ cc: null });
+  $('open-global').onclick = () => go({ region: 'world' });
   $('close-panel').onclick = () => go({ cc: null });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').open && state.cc) go(state.city ? { city: null } : { cc: null }); });
-  addEventListener('hashchange', () => go({ cc: null, city: null, ...readHash() }));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').open && isOpen()) go(state.city ? { city: null } : { cc: null }); });
+  addEventListener('hashchange', () => { const to = readHash(); go(to.region ? to : { cc: null, city: null, ...to, region: null }); });
   addEventListener('resize', size);
 
   // ------------------------------------------------------------------ start
   renderService();
   size();
-  go({ ...readHash() }, { animate: false });
+  { const to = readHash(); if (!to.region) delete to.region; go(to, { animate: false }); }
 })();

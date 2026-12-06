@@ -59,6 +59,7 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 .country { fill: var(--land); stroke: var(--bg); stroke-width: .5; }
 .country.has-data { fill: var(--land-data); cursor: pointer; }
 .country.has-data:hover { fill: var(--land-hover); }
+.country.in-region { fill: #3d8fb5; }
 .country.active, .country.active:hover { fill: var(--land-active); }
 .city { fill: #fff; stroke: var(--bg); stroke-width: 1.5; cursor: pointer; }
 .city:hover, .city.active { fill: #ff6b5e; }
@@ -69,8 +70,10 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 }
 .hint {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0;
-  padding: 7px 14px; border-radius: 20px; background: #000a; color: var(--muted); pointer-events: none;
+  padding: 7px 14px; border-radius: 20px; background: #000a; color: var(--muted); white-space: nowrap;
 }
+.hint[hidden] { display: none; }
+.hint button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
 
 #panel {
   position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%); z-index: 4;
@@ -80,7 +83,7 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 #panel[hidden] { display: none; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
 #crumbs { font-size: 18px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-#crumbs button { background: none; border: 0; padding: 0; color: var(--muted); font-weight: 600; }
+#crumbs button { background: none; border: 0; padding: 0; color: var(--muted); font-weight: 600; font-size: 13.5px; }
 #crumbs button:hover { color: var(--text); text-decoration: underline; }
 #crumbs .sep { color: var(--muted); font-weight: 400; }
 #close-panel { background: none; border: 0; font-size: 24px; line-height: 1; color: var(--muted); padding: 0 4px; }
