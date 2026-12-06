@@ -1,4 +1,4 @@
-/* World Music – map, chart panel, filters, rewind and preview player.
+/* World Music – map, chart panel, filters, rewind and player.
    Plain JavaScript, no build step. All data is static JSON under data/ (see scripts/collect.mjs). */
 (async function () {
   'use strict';
@@ -20,8 +20,8 @@
   const SERVICES = {
     apple: { name: 'Apple Music', url: (t) => t.url || `https://music.apple.com/search?term=${q(t)}` },
     spotify: { name: 'Spotify', url: (t) => `https://open.spotify.com/search/${q(t)}` },
-    ytmusic: { name: 'YouTube Music', url: (t) => `https://music.youtube.com/search?q=${q(t)}` },
-    youtube: { name: 'YouTube', url: (t) => `https://www.youtube.com/results?search_query=${q(t)}` },
+    ytmusic: { name: 'YouTube Music', url: (t) => (t.yt ? `https://music.youtube.com/watch?v=${t.yt}` : `https://music.youtube.com/search?q=${q(t)}`) },
+    youtube: { name: 'YouTube', url: (t) => (t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : `https://www.youtube.com/results?search_query=${q(t)}`) },
     deezer: { name: 'Deezer', url: (t) => `https://www.deezer.com/search/${q(t)}` },
     tidal: { name: 'Tidal', url: (t) => `https://tidal.com/search?q=${q(t)}` },
     amazon: { name: 'Amazon Music', url: (t) => `https://music.amazon.com/search/${q(t)}` },
@@ -243,24 +243,37 @@
       if (origin === 'country' ? t.origin !== state.cc : o[origin] !== c[origin]) return false;
     }
     if (text && !`${t.title} ${t.artist}`.toLowerCase().includes(text)) return false;
+    if ($('f-new').checked && !(t.released && t.released >= newSince())) return false;
     return true;
   }
-  for (const id of ['f-genre', 'f-lang', 'f-origin']) $(id).onchange = render;
+  /** "New" = released in the 52 weeks before the chart's own date, so it also works when rewinding. */
+  function newSince() {
+    const d = new Date((panelInfo.date || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 364);
+    return d.toISOString().slice(0, 10);
+  }
+  for (const id of ['f-genre', 'f-lang', 'f-origin', 'f-new']) $(id).onchange = render;
   $('f-text').oninput = render;
 
   function render() {
     visible = tracks.filter(passes);
     const list = $('tracks');
+    $('actions').hidden = !!panelInfo.missing || !visible.some(playable);
     if (panelInfo.missing) { $('status').textContent = ''; list.replaceChildren(h('li', { className: 'empty', textContent: panelInfo.missing })); return; }
     const filtering = visible.length !== tracks.length;
     const unknown = tracks.filter((t) => !t.origin).length;
     $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '');
+    const full = visible.filter(useYT);
+    $('play-all').textContent = ytMode() && full.length ? `▶ Play all – ${full.length} full songs via YouTube` : '▶ Play all previews';
+    $('yt-queue').hidden = !(ytMode() && full.length);
+    $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + full.slice(0, 50).map((t) => t.yt).join(',');
+    $('yt-queue').textContent = full.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
     if (!visible.length) { list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs match these filters.' })); return; }
     list.replaceChildren(...visible.map((t) => {
       const tags = [...new Set([t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang)].filter(Boolean))].join(' · ');
-      const art = h('button', { className: 'art', disabled: !t.preview, title: t.preview ? 'Play 30-second preview' : 'No preview available', onclick: () => toggle(t) },
+      const art = h('button', { className: 'art', disabled: !playable(t), title: useYT(t) ? 'Play the full song (YouTube)' : t.preview ? 'Play 30-second preview' : 'Nothing to play for this song', onclick: () => toggle(t) },
         h('span', { textContent: isPlaying(t) ? '❚❚' : '▶' }));
       if (t.art) art.style.backgroundImage = `url("${t.art}")`;
       return h('li', { className: 'track' + (isPlaying(t) ? ' playing' : '') },
@@ -271,30 +284,70 @@
     }));
   }
 
-  // ------------------------------------------------------------------ preview player
+  // ------------------------------------------------------------------ player
+  // Whole songs through an embedded YouTube player when YouTube (Music) is the chosen
+  // service and we know the video; otherwise the 30-second preview. Either way it
+  // carries on down the list as currently filtered.
   const audio = new Audio();
-  let current = null;
+  let current = null, engine = null, ytPlayer = null, ytReady = null, ytPlaying = false, triedAlt = false;
   const sameTrack = (a, b) => a && b && (a.id ? a.id === b.id : a.title === b.title && a.artist === b.artist);
-  const isPlaying = (t) => sameTrack(current, t) && !audio.paused;
+  const ytMode = () => service === 'ytmusic' || service === 'youtube';
+  const useYT = (t) => ytMode() && !!t.yt;
+  const playable = (t) => useYT(t) || !!t.preview;
+  const isPlaying = (t) => sameTrack(current, t) && (engine === 'yt' ? ytPlaying : !audio.paused);
+  function loadYT() {
+    ytReady ??= new Promise((resolve) => {
+      window.onYouTubeIframeAPIReady = () => {
+        ytPlayer = new YT.Player('yt', {
+          width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 },
+          events: { onReady: () => resolve(ytPlayer), onStateChange: onYTState, onError: onYTError },
+        });
+      };
+      document.head.append(h('script', { src: 'https://www.youtube.com/iframe_api' }));
+    });
+    return ytReady;
+  }
+  function onYTState(e) {
+    if (engine !== 'yt') return;
+    if (e.data === 0) return next(); // ended
+    if (e.data === 1 || e.data === 2) { ytPlaying = e.data === 1; syncPlayer(); }
+  }
+  function onYTError() { // most often: the owner does not allow this video to play on other sites
+    if (engine !== 'yt' || !current) return;
+    if (current.yt2 && !triedAlt) { triedAlt = true; ytPlayer.loadVideoById(current.yt2); } else next();
+  }
+  function syncPlayer() { $('p-toggle').textContent = current && isPlaying(current) ? '❚❚' : '▶'; render(); }
   function play(t) {
-    current = t;
-    audio.src = t.preview;
-    audio.play().catch(() => {});
+    current = t; triedAlt = false;
+    engine = useYT(t) ? 'yt' : 'audio';
+    $('yt-wrap').hidden = engine !== 'yt';
+    if (engine === 'yt') {
+      audio.pause(); ytPlaying = true;
+      loadYT().then((p) => { if (current === t && engine === 'yt') p.loadVideoById(t.yt); });
+    } else {
+      ytPlayer?.pauseVideo(); ytPlaying = false;
+      audio.src = t.preview; audio.play().catch(() => {});
+    }
     $('player').hidden = false;
     $('p-title').textContent = t.title;
     $('p-artist').textContent = t.artist;
     $('p-open').href = SERVICES[service].url(t);
     $('p-open').textContent = `Open in ${SERVICES[service].name} ↗`;
+    syncPlayer();
+  }
+  function next() {
+    const i = visible.findIndex((t) => sameTrack(t, current));
+    const n = visible.slice(i + 1).find(playable);
+    if (n) play(n); else { ytPlaying = false; syncPlayer(); }
   }
   function toggle(t) {
-    if (sameTrack(current, t)) { audio.paused ? audio.play() : audio.pause(); } else play(t);
+    if (!sameTrack(current, t)) return play(t);
+    if (engine === 'yt') { if (ytPlayer) ytPlaying ? ytPlayer.pauseVideo() : ytPlayer.playVideo(); }
+    else if (audio.paused) audio.play(); else audio.pause();
   }
-  audio.onplay = audio.onpause = () => { $('p-toggle').textContent = audio.paused ? '▶' : '❚❚'; render(); };
-  audio.onended = () => { // continue down the list as it is currently filtered
-    const i = visible.findIndex((t) => sameTrack(t, current));
-    const next = visible.slice(i + 1).find((t) => t.preview);
-    if (next) play(next); else render();
-  };
+  audio.onplay = audio.onpause = () => { if (engine === 'audio') syncPlayer(); };
+  audio.onended = () => { if (engine === 'audio') next(); };
+  $('play-all').onclick = () => { const first = visible.find(playable); if (first) play(first); };
   $('p-toggle').onclick = () => current && toggle(current);
   $('p-open').onclick = needService;
 

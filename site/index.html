@@ -41,9 +41,15 @@
         <select id="f-lang" aria-label="Language"></select>
         <select id="f-origin" aria-label="Where the artist is from"></select>
         <input id="f-text" type="search" placeholder="Search title or artist" aria-label="Search">
+        <label class="check"><input id="f-new" type="checkbox"> New music only (released in the last 52 weeks)</label>
       </div>
       <p id="status" class="status"></p>
+      <div id="actions" class="actions" hidden>
+        <button id="play-all">▶ Play all</button>
+        <a id="yt-queue" target="_blank" rel="noopener" hidden></a>
+      </div>
       <ol id="tracks" class="tracks"></ol>
+      <div id="yt-wrap" hidden><div id="yt"></div></div>
       <div id="player" class="player" hidden>
         <button id="p-toggle" aria-label="Play or pause">❚❚</button>
         <div class="p-meta"><b id="p-title"></b><span id="p-artist"></span></div>
@@ -55,7 +61,7 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Your streaming service</h2>
-      <p>Songs open in the service you pick here. The ▶ button on each song plays a free 30-second preview right on this page.</p>
+      <p>Songs open in the service you pick here. With YouTube Music or YouTube, ▶ plays the whole song on this page and carries on down the list (signed in to YouTube in this browser, it uses your account). With the others, ▶ plays a free 30-second preview.</p>
       <div id="service-options" class="service-options"></div>
       <button class="primary">Done</button>
     </form>

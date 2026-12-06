@@ -16,6 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fetchRetry, getJSON, pacer, pool, sleep } from './lib.mjs';
 import { guessLanguage } from './language.mjs';
+import { applyYouTube, loadYouTubeCache } from './youtube.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const DATA = root + 'site/data/';
@@ -32,6 +33,7 @@ const { countries } = readJSON(DATA + 'countries.json');
 const locations = readJSON(DATA + 'locations.json', {});
 const artistCachePath = root + 'cache/artists.json';
 const artists = readJSON(artistCachePath, {}); // apple artistId -> { n: name, c: 'IN' | null }
+const youtube = loadYouTubeCache(); // filled by scripts/youtube.mjs
 
 const norm = (s) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   .replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -118,7 +120,7 @@ function writeCharts() {
     const tracks = charts[cc].map(({ _artistSlug, ...t }) => {
       t.origin = artists[t.artistId]?.c || null;
       Object.assign(t, guessLanguage(t, cc, countries));
-      return t;
+      return applyYouTube(t, youtube);
     });
     for (const t of tracks) { const k = norm(t.artist) + '|' + norm(t.title); if (!lookup.has(k)) lookup.set(k, t); lookup.set(cc + ':' + k, t); }
     writeJSON(`${DATA}charts/${cc}/${month}.json`, { country: cc, month, date: today, source: 'Apple Music – most played', tracks });
@@ -133,7 +135,7 @@ function writeCities() {
     const tracks = rows.map(([artist, title]) => {
       const k = norm(artist) + '|' + norm(title);
       const hit = lookup.get(cc + ':' + k) || lookup.get(k);
-      return hit ? { ...hit, title, artist } : { id: null, title, artist };
+      return hit ? { ...hit, title, artist } : applyYouTube({ id: null, title, artist }, youtube);
     });
     writeJSON(`${DATA}cities/${cc}/${slug}/${month}.json`, { country: cc, city: slug, month, date: today, source: 'Shazam – city top 50', tracks });
   }

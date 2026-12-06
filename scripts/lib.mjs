@@ -3,11 +3,11 @@ export const UA = 'worldmusic-charts/0.1 (+https://github.com/bjartesorensen/wor
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Fetch with retries on network errors and 5xx/429. Returns the Response (which may be a 4xx). */
-export async function fetchRetry(url, { tries = 5, timeout = 30000, headers = {} } = {}) {
+export async function fetchRetry(url, { tries = 5, timeout = 30000, headers = {}, ...init } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(timeout) });
+      const res = await fetch(url, { ...init, headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(timeout) });
       if (res.status < 500 && res.status !== 429) return res;
       lastErr = new Error(`HTTP ${res.status}`);
     } catch (e) { lastErr = e; }

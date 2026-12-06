@@ -25,6 +25,11 @@ jobs:
       - run: node scripts/collect.mjs
         env:
           MB_BUDGET: 2500
+      - name: Find YouTube videos for new songs
+        run: node scripts/youtube.mjs
+        continue-on-error: true
+        env:
+          YT_BUDGET: 4000
       - name: Commit new data
         run: |
           git config user.name "github-actions[bot]"

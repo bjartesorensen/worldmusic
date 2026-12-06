@@ -11,9 +11,12 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 - **Top 100 per country** – from Apple Music's public "most played" feed.
 - **Cities** – where Shazam publishes a city chart (175 cities, e.g. Mumbai / Delhi / Bengaluru
   for India), dots appear on the map and you can click into the city's top 50.
-- **Filters** – genre, language, and where the artist is from (this country / this region / this continent).
-- **Listen** – ▶ plays a free 30-second preview on the page; "Open" sends the song to the streaming
-  service chosen in the settings (Apple Music, Spotify, YouTube Music, YouTube, Deezer, Tidal, Amazon Music, SoundCloud).
+- **Filters** – genre, language, where the artist is from (this country / this region / this continent),
+  and "new music only" (released in the 52 weeks before the chart date).
+- **Listen** – pick a streaming service in the settings (Apple Music, Spotify, YouTube Music, YouTube,
+  Deezer, Tidal, Amazon Music, SoundCloud); "Open" sends a song there. With YouTube Music or YouTube
+  selected, ▶ and "Play all" play whole songs on the page through an embedded YouTube player, top to
+  bottom, skipping videos that may not be embedded. With other services ▶ plays a free 30-second preview.
 - **Rewind** – step back by month or year through the saved snapshots. History starts when
   collection started (December 2026); none of the free sources publish past charts.
 
@@ -25,6 +28,7 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 | Genre, 30 s preview | iTunes lookup API |
 | Artist's home country | MusicBrainz |
 | City top 50 | Shazam chart CSVs |
+| YouTube video per song | YouTube Music search (unofficial, `scripts/youtube.mjs`; may break) |
 | Map, country facts | Natural Earth via `world-atlas`, `world-countries` |
 
 Language is an **estimate**: no free source says what language a song is in, so
@@ -43,6 +47,7 @@ site/                 the website – static files, no build step
     charts/CC/YYYY-MM.json
     cities/CC/city/YYYY-MM.json
 scripts/collect.mjs   fetches the charts (run weekly by GitHub Actions)
+scripts/youtube.mjs   finds each song's YouTube video (cached in cache/youtube.json)
 scripts/build-static.mjs  regenerates countries/cities reference data and vendor files
 cache/artists.json    artist -> home country, so MusicBrainz is asked only once per artist
 deploy/               how to put it on the VPS

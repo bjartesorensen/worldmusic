@@ -6,6 +6,7 @@
   "description": "World map of what each country is listening to, with filters and a rewind control.",
   "scripts": {
     "collect": "node scripts/collect.mjs",
+    "youtube": "node scripts/youtube.mjs",
     "build:static": "node scripts/build-static.mjs",
     "serve": "python3 -m http.server 8080 --directory site"
   },

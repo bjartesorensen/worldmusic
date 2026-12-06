@@ -88,6 +88,13 @@ main { position: fixed; inset: var(--bar-h) 0 0 0; }
 }
 .places button.active { background: var(--accent); border-color: var(--accent); color: #1a1300; font-weight: 600; }
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 14px 8px; }
+.check { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 0; }
+.actions { display: flex; align-items: center; gap: 12px; padding: 0 14px 8px; flex-wrap: wrap; }
+.actions[hidden], #yt-wrap[hidden] { display: none; }
+.actions button { background: var(--accent); color: #1a1300; border: 0; border-radius: 16px; padding: 5px 14px; font-weight: 600; }
+.actions a { color: var(--accent); font-size: 13px; }
+#yt-wrap { flex: none; height: 200px; background: #000; border-top: 1px solid var(--line); }
 .status { margin: 0; padding: 0 14px 8px; color: var(--muted); font-size: 12.5px; }
 
 .tracks { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; flex: 1; }
