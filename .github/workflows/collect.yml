@@ -35,6 +35,9 @@ jobs:
         continue-on-error: true
         env:
           YT_BUDGET: 4000
+      - name: Find Deezer tracks for new songs
+        run: node scripts/deezer.mjs
+        continue-on-error: true
       - name: Commit new data
         run: |
           git config user.name "github-actions[bot]"

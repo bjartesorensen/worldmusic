@@ -52,6 +52,7 @@
       </div>
       <ol id="tracks" class="tracks"></ol>
       <div id="yt-wrap" hidden><div id="yt"></div></div>
+      <div id="embed-wrap" hidden><iframe id="embed" title="Streaming service player" allow="autoplay *; encrypted-media *; clipboard-write" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"></iframe></div>
       <div id="player" class="player" hidden>
         <button id="p-toggle" aria-label="Play or pause">❚❚</button>
         <div class="p-meta"><b id="p-title"></b><span id="p-artist"></span></div>
@@ -64,7 +65,7 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Your streaming service</h2>
-      <p>Songs open in the service you pick here. With YouTube Music or YouTube, ▶ plays the whole song on this page and carries on down the list (signed in to YouTube in this browser, it uses your account). With the others, ▶ plays a free 30-second preview.</p>
+      <p>Songs open in the service you pick here. With <b>YouTube Music</b> or <b>YouTube</b>, ▶ plays whole songs on this page and carries on down the list. With <b>Apple Music</b> or <b>Deezer</b>, ▶ opens that service's own player here: sign in inside it for whole songs, and use ⏭ for the next one. With the others, ▶ plays a free 30-second preview.</p>
       <div id="service-options" class="service-options"></div>
       <button class="primary">Done</button>
     </form>

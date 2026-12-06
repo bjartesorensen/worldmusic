@@ -16,7 +16,8 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 - **Listen** – pick a streaming service in the settings (Apple Music, Spotify, YouTube Music, YouTube,
   Deezer, Tidal, Amazon Music, SoundCloud); "Open" sends a song there. With YouTube Music or YouTube
   selected, ▶ and "Play all" play whole songs on the page through an embedded YouTube player, top to
-  bottom, skipping videos that may not be embedded. With other services ▶ plays a free 30-second preview.
+  bottom, skipping videos that may not be embedded. With Apple Music or Deezer, ▶ opens that service's own
+  embedded player (sign in inside it for whole songs; ⏭ moves on). With other services ▶ plays a free 30-second preview.
 - **Random** – the 🎲 button plays a random song from a random country and keeps hopping, respecting the filters.
 - **Rewind** – step back by month or year through the saved snapshots. History starts when
   collection started (December 2026); none of the free sources publish past charts.
@@ -29,6 +30,7 @@ Live at https://bikini-similar.bnr.la/worldmusic/ – deployment is described in
 | Genre, 30 s preview | iTunes lookup API |
 | Artist's home country | MusicBrainz |
 | City top 50 | Shazam chart CSVs |
+| Deezer track per song | Deezer public search API (`scripts/deezer.mjs`) |
 | YouTube video per song | YouTube Music search (unofficial, `scripts/youtube.mjs`; may break) |
 | Map, country facts | Natural Earth via `world-atlas`, `world-countries` |
 

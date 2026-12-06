@@ -8,6 +8,7 @@
     "collect": "node scripts/collect.mjs",
     "youtube": "node scripts/youtube.mjs",
     "origins": "node scripts/origins.mjs",
+    "deezer": "node scripts/deezer.mjs",
     "build:static": "node scripts/build-static.mjs",
     "serve": "python3 -m http.server 8080 --directory site"
   },

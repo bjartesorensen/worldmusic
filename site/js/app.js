@@ -22,7 +22,7 @@
     spotify: { name: 'Spotify', url: (t) => `https://open.spotify.com/search/${q(t)}` },
     ytmusic: { name: 'YouTube Music', url: (t) => (t.yt ? `https://music.youtube.com/watch?v=${t.yt}` : `https://music.youtube.com/search?q=${q(t)}`) },
     youtube: { name: 'YouTube', url: (t) => (t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : `https://www.youtube.com/results?search_query=${q(t)}`) },
-    deezer: { name: 'Deezer', url: (t) => `https://www.deezer.com/search/${q(t)}` },
+    deezer: { name: 'Deezer', url: (t) => (t.dz ? `https://www.deezer.com/track/${t.dz}` : `https://www.deezer.com/search/${q(t)}`) },
     tidal: { name: 'Tidal', url: (t) => `https://tidal.com/search?q=${q(t)}` },
     amazon: { name: 'Amazon Music', url: (t) => `https://music.amazon.com/search/${q(t)}` },
     soundcloud: { name: 'SoundCloud', url: (t) => `https://soundcloud.com/search?q=${q(t)}` },
@@ -268,16 +268,18 @@
     $('status').textContent = `${filtering ? `${visible.length} of ${tracks.length} songs` : `Top ${tracks.length}`} · ${panelInfo.source} · ${panelInfo.date}`
       + ($('f-origin').value && unknown ? ` · ${unknown} songs with unknown artist origin are hidden` : '')
       + ($('f-lang').value ? ' · language is an estimate' : '');
-    const full = visible.filter(useYT);
-    $('play-all').textContent = ytMode() && full.length ? `▶ Play all – ${full.length} full ${full.length === 1 ? 'song' : 'songs'} via YouTube` : '▶ Play all previews';
-    $('full-hint').hidden = ytMode();
-    $('yt-queue').hidden = !(ytMode() && full.length);
-    $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + full.slice(0, 50).map((t) => t.yt).join(',');
-    $('yt-queue').textContent = full.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
+    const fullSongs = visible.filter(full), name = SERVICES[service].name;
+    const n = `${fullSongs.length} full ${fullSongs.length === 1 ? 'song' : 'songs'}`;
+    $('play-all').textContent = !fullSongs.length ? '▶ Play all previews' : ytMode() ? `▶ Play all – ${n} via ${name}` : `▶ Play in the ${name} player – ${n}`;
+    $('play-all').title = fullSongs.length && !ytMode() ? `Press play in the ${name} box, then ⏭ for the next song` : '';
+    $('full-hint').hidden = ['ytmusic', 'youtube', 'apple', 'deezer'].includes(service);
+    $('yt-queue').hidden = !(ytMode() && fullSongs.length);
+    $('yt-queue').href = 'https://www.youtube.com/watch_videos?video_ids=' + fullSongs.slice(0, 50).map((t) => t.yt).join(',');
+    $('yt-queue').textContent = fullSongs.length > 50 ? 'Open first 50 as a YouTube queue ↗' : 'Open as a YouTube queue ↗';
     if (!visible.length) { list.replaceChildren(h('li', { className: 'empty', textContent: 'No songs match these filters.' })); return; }
     list.replaceChildren(...visible.map((t) => {
       const tags = [...new Set([t.genre, t.origin && `${flag(t.origin)} ${countries[t.origin]?.name || t.origin}`, t.lang && (languages[t.lang] || t.lang)].filter(Boolean))].join(' · ');
-      const art = h('button', { className: 'art', disabled: !playable(t), title: useYT(t) ? 'Play the full song (YouTube)' : t.preview ? 'Play 30-second preview' : 'Nothing to play for this song', onclick: () => toggle(t) },
+      const art = h('button', { className: 'art', disabled: !playable(t), title: full(t) ? `Play the full song (${SERVICES[service].name})` : t.preview ? 'Play 30-second preview' : 'Nothing to play for this song', onclick: () => toggle(t) },
         h('span', { textContent: isPlaying(t) ? '❚❚' : '▶' }));
       if (t.art) art.style.backgroundImage = `url("${t.art}")`;
       return h('li', { className: 'track' + (isPlaying(t) ? ' playing' : '') },
@@ -297,8 +299,13 @@
   const sameTrack = (a, b) => a && b && (a.id ? a.id === b.id : a.title === b.title && a.artist === b.artist);
   const ytMode = () => service === 'ytmusic' || service === 'youtube';
   const useYT = (t) => ytMode() && !!t.yt;
-  const playable = (t) => useYT(t) || !!t.preview;
-  const isPlaying = (t) => sameTrack(current, t) && (engine === 'yt' ? ytPlaying : !audio.paused);
+  // Apple Music and Deezer have their own embeddable players. They cannot be remote-controlled,
+  // so there the listener presses play in the box and uses ⏭ to move on.
+  const embedUrl = (t) => (service === 'apple' && t.url?.includes('://music.apple.com/') ? t.url.replace('://music.apple.com/', '://embed.music.apple.com/')
+    : service === 'deezer' && t.dz ? `https://widget.deezer.com/widget/dark/track/${t.dz}?autoplay=true` : null);
+  const full = (t) => useYT(t) || !!embedUrl(t);
+  const playable = (t) => full(t) || !!t.preview;
+  const isPlaying = (t) => sameTrack(current, t) && (engine === 'yt' ? ytPlaying : engine === 'embed' ? true : !audio.paused);
   function loadYT() {
     ytReady ??= new Promise((resolve) => {
       window.onYouTubeIframeAPIReady = () => {
@@ -323,13 +330,19 @@
   function syncPlayer() { $('p-toggle').textContent = current && isPlaying(current) ? '❚❚' : '▶'; render(); }
   function play(t) {
     current = t; triedAlt = false;
-    engine = useYT(t) ? 'yt' : 'audio';
+    engine = useYT(t) ? 'yt' : embedUrl(t) ? 'embed' : 'audio';
     $('yt-wrap').hidden = engine !== 'yt';
+    $('embed-wrap').hidden = engine !== 'embed';
+    $('p-toggle').hidden = engine === 'embed';
+    if (engine !== 'embed') $('embed').removeAttribute('src'); // stops whatever the embedded player was playing
+    if (engine !== 'yt') { ytPlayer?.pauseVideo(); ytPlaying = false; }
+    if (engine !== 'audio') audio.pause();
     if (engine === 'yt') {
-      audio.pause(); ytPlaying = true;
+      ytPlaying = true;
       loadYT().then((p) => { if (current === t && engine === 'yt') p.loadVideoById(t.yt); });
+    } else if (engine === 'embed') {
+      $('embed').src = embedUrl(t);
     } else {
-      ytPlayer?.pauseVideo(); ytPlaying = false;
       audio.src = t.preview; audio.play().catch(() => {});
     }
     $('player').hidden = false;
@@ -348,6 +361,7 @@
   function toggle(t) {
     if (!sameTrack(current, t)) return play(t);
     if (engine === 'yt') { if (ytPlayer) ytPlaying ? ytPlayer.pauseVideo() : ytPlayer.playVideo(); }
+    else if (engine === 'embed') return; // controlled inside the embedded player
     else if (audio.paused) audio.play(); else audio.pause();
   }
   audio.onplay = audio.onpause = () => { if (engine === 'audio') syncPlayer(); };
